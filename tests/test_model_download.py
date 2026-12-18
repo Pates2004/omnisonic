@@ -164,5 +164,15 @@ class DownloadWorkerTests(unittest.TestCase):
                 )
 
 
+class HubProgressTests(unittest.TestCase):
+    def test_progress_bar_closes_when_pythonw_has_no_standard_streams(self):
+        report = Mock()
+        with patch.object(sys, "stderr", None), patch.object(sys, "stdout", None):
+            bar_type = download._progress_class(report)
+            with bar_type(total=5, unit="B", desc="Reconstructing") as bar:
+                bar.update(2)
+        report.assert_any_call("bytes", 2, 5)
+
+
 if __name__ == "__main__":
     unittest.main()

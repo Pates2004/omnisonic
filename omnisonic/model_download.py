@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import multiprocessing
 import threading
@@ -97,6 +98,8 @@ def _progress_class(report):
                 else "files"
             )
             # Keep tqdm's accumulator and iterator, not its console output.
+            # A pythonw child can have no stderr, even when the GUI has a log.
+            kwargs["file"] = io.StringIO()
             kwargs["disable"] = False
             kwargs.pop("name", None)
             super().__init__(*args, **kwargs)

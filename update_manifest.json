@@ -33,7 +33,7 @@
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "78f796181c9b53ff4d5d1f6748594ecfddd0f999202b2c7f5c6c6007dd169eb8"
+      "sha256": "9026b9dc24b2b19df9ce16aeb7d1b776187b2f16d68939c2f458fb4f8c3ad79a"
     },
     {
       "path": ".github/workflows/stale.yml",
@@ -233,7 +233,7 @@
     },
     {
       "path": "omnisonic/model_download.py",
-      "sha256": "ed3fde7b86245ba1bd8d751b4e4e10bd7b35c443d6861278d6273603fe42b908"
+      "sha256": "e6826ed953fb5cf31765be3f1af5b574fd8253f8da3230886d87863a65619121"
     },
     {
       "path": "omnisonic/model_lifecycle.py",
@@ -721,7 +721,7 @@
     },
     {
       "path": "tests/test_model_download.py",
-      "sha256": "9a3971ffdc16cbeb851ebbcfc9e31df6c1ab4feda42d7eb72b49f6c3835fba41"
+      "sha256": "3626ce8f4885796bf278cd27e7120627913353ee7e87f7cc15f487428426bb19"
     },
     {
       "path": "tests/test_model_lifecycle.py",
