@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "algorithm": "sha256-lf",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "files": [
     {
       "path": ".gitattributes",
@@ -33,7 +33,7 @@
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "0832bedef327c4a6fb44eb320729b2d773cfb5a370ebbecdcc312583d8b0880a"
+      "sha256": "78f796181c9b53ff4d5d1f6748594ecfddd0f999202b2c7f5c6c6007dd169eb8"
     },
     {
       "path": ".github/workflows/stale.yml",
@@ -69,7 +69,7 @@
     },
     {
       "path": "docs/compatibility-audit.md",
-      "sha256": "9924e63a79615afa0c81da415129bbec08bac66432ca91c2575ed8e59a6dbfd7"
+      "sha256": "adf6932c5ca12aab8cab6207d442fb055fc5fe782de8ccaea8dfbbbc4113ebe6"
     },
     {
       "path": "docs/data_preparation.md",
@@ -181,11 +181,11 @@
     },
     {
       "path": "langs/en.lng",
-      "sha256": "16af24b46734cbb0719398b01b7339946184f8e45f9d11b130a60f1d5f5a3185"
+      "sha256": "abca7cb2e5c195878a2f4e913e96f1df32b01c7d3f2527b97405711955a59a99"
     },
     {
       "path": "langs/pl.lng",
-      "sha256": "4db6590d60b4b1fb1ceb30ce816f44fb3b5d36c59b01dc288ce245122d683647"
+      "sha256": "9020fd77b94b2289288cc83a0c9c81a6c03bf72e3190cacc7191a68fc7dd1d2e"
     },
     {
       "path": "LICENSE",
@@ -193,7 +193,7 @@
     },
     {
       "path": "omnisonic/__init__.py",
-      "sha256": "799d3bac03c33473af0362af202ee46791041f944a0daaa31ebe5197757fdb33"
+      "sha256": "cdac788e91e4f7e38454f67f63a9408bf8262d530a58e633d5b71c6d4c1906bb"
     },
     {
       "path": "omnisonic/accelerator.py",
@@ -201,7 +201,7 @@
     },
     {
       "path": "omnisonic/app.py",
-      "sha256": "ef42c27b83299878f37fc228eb5ac75949b1834b5b182d81db29a2a23ae4dd6e"
+      "sha256": "c9f09ae69177c7091787c8e420ed0dff812e43e3c787355f5275380254cffcc1"
     },
     {
       "path": "omnisonic/audio_devices.py",
@@ -230,6 +230,10 @@
     {
       "path": "omnisonic/i18n.py",
       "sha256": "b7132bfd31ce41e6606f2d59d340cca2c087ae34ea37295fb5398776e5d967cb"
+    },
+    {
+      "path": "omnisonic/model_download.py",
+      "sha256": "ed3fde7b86245ba1bd8d751b4e4e10bd7b35c443d6861278d6273603fe42b908"
     },
     {
       "path": "omnisonic/model_lifecycle.py",
@@ -381,7 +385,7 @@
     },
     {
       "path": "omnivoice/models/omnivoice.py",
-      "sha256": "599e212a9b11eda6195cf26f54a4079adbdfdb8d7b097b061ad14d39392d4fee"
+      "sha256": "71bd66bc5596a7981a138954bcb7a28fe225dc44794b4c76b390ffe39d7fae5b"
     },
     {
       "path": "omnivoice/models/omnivoice_flashinfer.py",
@@ -485,11 +489,11 @@
     },
     {
       "path": "pyproject.toml",
-      "sha256": "1dca9d422a4f4e6ab69f13629d49cdde89f43ce132a585e1641e6bd0e72134fc"
+      "sha256": "1b17dfe70ecb74f4b80fdc44a0fa856cc870fd1d3aa87f659ae569438499d37d"
     },
     {
       "path": "README.md",
-      "sha256": "8b5eaf045ee80c96b45079cd05dddf65ca445cae58cb6b3a37d9bd35706e727a"
+      "sha256": "959f9cce99f79f9458e78f30b64cde36c7dd29d4cefd68da524faa7f82d3090f"
     },
     {
       "path": "requirements-desktop.txt",
@@ -550,6 +554,10 @@
     {
       "path": "tests/smoke_memory_ui.py",
       "sha256": "e436d35bf63e43886ac7b410086d9075bf757be5b9e79633aa3cf302e6f14e61"
+    },
+    {
+      "path": "tests/smoke_model_download_ui.py",
+      "sha256": "adb6c427f218a7e6a19973bd0aadc5c9feb4ac65f22dec67ed8b804fedb9bc45"
     },
     {
       "path": "tests/smoke_model_memory.py",
@@ -712,6 +720,10 @@
       "sha256": "1c119e53b2595748df564159bf129a0f60edd754d87efc79caeaddc1fced89a0"
     },
     {
+      "path": "tests/test_model_download.py",
+      "sha256": "9a3971ffdc16cbeb851ebbcfc9e31df6c1ab4feda42d7eb72b49f6c3835fba41"
+    },
+    {
       "path": "tests/test_model_lifecycle.py",
       "sha256": "80dfad506c0ce539ee237b20ef79b4e5c50a90dc932757cc8aa2a22e677ebfcc"
     },
@@ -725,7 +737,7 @@
     },
     {
       "path": "tests/test_operation_dispatch.py",
-      "sha256": "b448096a4a51a29371a71c6f24bbcd094bc264c1df70f73b41068d3c356d13c5"
+      "sha256": "8d36325a0a96e15daf7425f506b2300945c779e4e1144f711f1f33177f6528ff"
     },
     {
       "path": "tests/test_output_paths.py",
@@ -853,7 +865,7 @@
     },
     {
       "path": "uv.lock",
-      "sha256": "3cbf4146f7cd27796d8e41f2a6b3c1ceaaef7053ec826f61fa807986e551a89b"
+      "sha256": "2067cde415c1be8f676b95762c562a871e2dcefe8a47e06189d8cf7702d31d61"
     },
     {
       "path": "wx_app.py",

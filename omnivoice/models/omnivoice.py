@@ -31,6 +31,8 @@ import logging
 import math
 import os
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, fields
 from functools import partial
 from numbers import Integral, Real
@@ -354,9 +356,25 @@ class OmniVoiceConfig(PretrainedConfig):
         self.audio_codebook_weights = audio_codebook_weights
 
 
+_model_path_resolver = ContextVar("model_path_resolver", default=None)
+
+
+@contextmanager
+def use_model_path_resolver(resolver):
+    """Provide an operation-local model resolver without changing CLI defaults."""
+    token = _model_path_resolver.set(resolver)
+    try:
+        yield
+    finally:
+        _model_path_resolver.reset(token)
+
+
 def _resolve_model_path(name_or_path: str) -> str:
     if os.path.isdir(name_or_path):
         return name_or_path
+    resolver = _model_path_resolver.get()
+    if resolver is not None:
+        return resolver(name_or_path)
     from huggingface_hub import snapshot_download
 
     return snapshot_download(name_or_path)

@@ -33,6 +33,7 @@ from .i18n import load_locales, translate
 from .help_dialogs import ReadOnlyTextDialog
 from .files import atomic_write, suggest_audio_name, write_named_audio, write_numbered_audio
 from .operations import OperationState, execute_worker
+from .model_download import cached_model_path, resolve_model_path
 from .model_lifecycle import ModelLifecycle
 from .randomness import seeded_generation
 from .startup import announce_window, startup_phase
@@ -372,6 +373,7 @@ class StartupSplash:
             self.label = wx.StaticText(panel, label=message)
             layout.Add(self.label, 0, wx.ALL | wx.ALIGN_CENTER_HORIZONTAL, 15)
             gauge = wx.Gauge(panel, range=100)
+            gauge.SetName(self._("operation_progress"))
             layout.Add(gauge, 0, wx.ALL | wx.EXPAND, 10)
             self.cancel_button = wx.Button(panel, label=self._("btn_cancel"))
             self.cancel_button.Bind(wx.EVT_BUTTON, self._confirm_cancel)
@@ -418,6 +420,18 @@ class StartupSplash:
                 wx.CallAfter(self._finish_custom_dialog)
 
 
+def execute_model_operation(state, translate_func, worker, *args):
+    def run(operation, *worker_args):
+        from omnivoice.models.omnivoice import use_model_path_resolver
+
+        with use_model_path_resolver(
+            lambda repo_id: resolve_model_path(repo_id, operation, translate_func)
+        ):
+            return worker(operation, *worker_args)
+
+    return execute_worker(state, run, *args)
+
+
 class OperationDialog:
     def __init__(self, parent, cfg, title_key, msg_key, worker_func, *args):
         self.parent = parent
@@ -442,7 +456,7 @@ class OperationDialog:
         return True
 
     def _run_worker(self):
-        execute_worker(self.state, self.worker_func, *self.args)
+        execute_model_operation(self.state, self._, self.worker_func, *self.args)
         if not self.cfg.get("use_native_dialogs", False):
             wx.CallAfter(self._finish_custom_dialog)
 
@@ -496,19 +510,20 @@ class OperationDialog:
             )
             self._start_worker()
             while not self.state.finished:
-                value = self.dialog.GetValue()
                 done, total, message = self.state.get_progress()
-                value = int(done * 100 / total) if total else (value + 1 if value < 100 else 0)
                 message = (
                     self._("cancel_pending") if self.state.cancel_flag else (message or self.msg)
                 )
-                cont, _ = self.dialog.Update(value, message)
+                if total:
+                    cont, _ = self.dialog.Update(int(done * 100 / total), message)
+                else:
+                    cont, _ = self.dialog.Pulse(message)
                 if not cont and not self.state.cancel_flag:
                     self._confirm_cancel()
                     if not self.state.cancel_flag:
                         self.dialog.Resume()
                     else:
-                        self.dialog.Update(value, self._("cancel_pending"))
+                        self.dialog.Pulse(self._("cancel_pending"))
                 wx.MilliSleep(50)
                 wx.GetApp().Yield()
             self.dialog.Destroy()
@@ -529,19 +544,25 @@ class OperationDialog:
             self.dialog.Centre()
 
             timer = wx.Timer(self.dialog)
+            last_message = self.msg
 
             def update_progress(event):
+                nonlocal last_message
                 done, total, message = self.state.get_progress()
                 if total:
                     gauge.SetValue(int(done * 100 / total))
-                    if message and not self.state.cancel_flag:
-                        self.label.SetLabel(message)
-                        self.label.Wrap(390)
-                        panel.Layout()
                 elif self.cfg.get("fake_progress_numbers", False):
                     gauge.SetValue((gauge.GetValue() + 5) % 101)
                 else:
                     gauge.Pulse()
+                message = (
+                    self._("cancel_pending") if self.state.cancel_flag else message or self.msg
+                )
+                if message != last_message:
+                    last_message = message
+                    self.label.SetLabel(message)
+                    self.label.Wrap(390)
+                    panel.Layout()
 
             self.dialog.Bind(wx.EVT_TIMER, update_progress, timer)
             timer.Start(100)
@@ -559,12 +580,14 @@ class DownloadDialog(wx.Dialog):
         self.repo_id = repo_id
         self.state = OperationState(name=f"download:{repo_id}")
         self._confirming_cancel = False
+        self._last_message = label
 
         vbox = wx.BoxSizer(wx.VERTICAL)
         self.lbl = wx.StaticText(self, label=label)
         vbox.Add(self.lbl, 0, wx.ALL | wx.EXPAND, 10)
 
         self.gauge = wx.Gauge(self, range=100)
+        self.gauge.SetName(self._("operation_progress"))
         vbox.Add(self.gauge, 0, wx.ALL | wx.EXPAND, 10)
 
         self.btn_cancel = wx.Button(self, label=self._("btn_cancel"))
@@ -602,16 +625,16 @@ class DownloadDialog(wx.Dialog):
         execute_worker(self.state, self._dl_worker)
 
     def OnTimer(self, event):
-        app = wx.GetApp()
-        cfg = (
-            app.GetTopWindow().cfg
-            if app and app.GetTopWindow() and hasattr(app.GetTopWindow(), "cfg")
-            else {}
-        )
-        if cfg.get("fake_progress_numbers", False):
-            self.gauge.SetValue((self.gauge.GetValue() + 5) % 101)
+        done, total, message = self.state.get_progress()
+        if total:
+            self.gauge.SetValue(int(done * 100 / total))
         else:
             self.gauge.Pulse()
+        if message and not self.state.cancel_flag and message != self._last_message:
+            self._last_message = message
+            self.lbl.SetLabel(message)
+            self.lbl.Wrap(390)
+            self.Layout()
         self._finish_modal()
 
     def _finish_modal(self):
@@ -638,20 +661,14 @@ class DownloadDialog(wx.Dialog):
             self._finish_modal()
 
     def _dl_worker(self, state):
-        from huggingface_hub import snapshot_download
-
-        result = snapshot_download(repo_id=self.repo_id)
-        state.check_cancelled()
-        return result
+        return resolve_model_path(self.repo_id, state, self._)
 
 
 def is_model_cached(repo_id):
     try:
-        from huggingface_hub import snapshot_download
-
-        snapshot_download(repo_id=repo_id, local_files_only=True)
-        return True
+        return cached_model_path(repo_id) is not None
     except Exception:
+        logging.exception("Could not check the model cache")
         return False
 
 
@@ -1694,7 +1711,7 @@ class SettingsDialog(wx.Dialog):
                         else:
                             if dlg.error:
                                 wx.MessageBox(
-                                    self._("download_failed").format(error=str(dlg.error)),
+                                    str(dlg.error),
                                     self._("error_title"),
                                     wx.OK | wx.ICON_ERROR,
                                 )
@@ -2034,8 +2051,13 @@ class OmniVoiceFrame(BatchTabMixin, wx.Frame):
         )
         self.main_vbox.Add(self.status_text, 0, wx.EXPAND | wx.ALL, 5)
 
+        self.operation_status = wx.TextCtrl(self.panel, style=wx.TE_READONLY)
+        self.operation_status.SetName(self._("operation_progress"))
+        self.main_vbox.Add(self.operation_status, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 5)
+        self.operation_status.Hide()
         hbox_prog = wx.BoxSizer(wx.HORIZONTAL)
         self.gauge = wx.Gauge(self.panel, range=100)
+        self.gauge.SetName(self._("operation_progress"))
         self.btn_stop = wx.Button(self.panel, label=self._("btn_cancel"))
         self.btn_stop.Bind(wx.EVT_BUTTON, self.OnStopOperation)
         self.btn_stop.Disable()
@@ -2068,7 +2090,11 @@ class OmniVoiceFrame(BatchTabMixin, wx.Frame):
         self.RefreshPresets()
 
     def OnProgTimer(self, event):
-        done, total, _message = self.current_op.get_progress() if self.current_op else (0, 0, "")
+        done, total, message = self.current_op.get_progress() if self.current_op else (0, 0, "")
+        if self.current_op and self.current_op.cancel_flag:
+            message = self._("cancel_pending")
+        if message != self.operation_status.GetValue():
+            self.operation_status.ChangeValue(message)
         if total:
             self.gauge.SetValue(int(done * 100 / total))
             return
@@ -2253,6 +2279,9 @@ class OmniVoiceFrame(BatchTabMixin, wx.Frame):
             self.Log(self._(msg_key))
             state = OperationState(name=title_key)
             self.current_op = state
+            self.operation_status.ChangeValue(self._(msg_key))
+            self.operation_status.Show()
+            self.panel.Layout()
             self.btn_stop.Enable()
             self.gauge.SetValue(0)
             self.prog_timer.Start(50)
@@ -2260,7 +2289,7 @@ class OmniVoiceFrame(BatchTabMixin, wx.Frame):
             self._set_operation_controls_enabled(False)
 
             def wrapper():
-                execute_worker(state, worker_func, *args)
+                execute_model_operation(state, self._, worker_func, *args)
                 wx.CallAfter(self.EndOperation, state, success_callback)
 
             try:
@@ -2277,6 +2306,8 @@ class OmniVoiceFrame(BatchTabMixin, wx.Frame):
             return  # Ignore stale/duplicate completion events.
         self.prog_timer.Stop()
         self.gauge.SetValue(0)
+        self.operation_status.Hide()
+        self.panel.Layout()
         self.btn_stop.Disable()
         try:
             self._complete_operation(state, success_callback)
@@ -3136,12 +3167,16 @@ class OmniVoiceFrame(BatchTabMixin, wx.Frame):
         if asr_name:
             kwargs["asr_model_name"] = asr_name
         logging.info("Loading OmniVoice model on %s with dtype=%s", device, dtype)
+        previous_progress = state.get_progress()
+        state.set_progress(0, 0, self._("op_load_msg"))
         startup_phase("model.load.begin")
         try:
             model = OmniVoice.from_pretrained("k2-fsa/OmniVoice", **kwargs)
         except Exception:
             startup_phase("model.load.failed")
             raise
+        finally:
+            state.set_progress(*previous_progress)
         startup_phase("model.load.ready")
         logging.info("OmniVoice model loaded on %s", device)
         return model

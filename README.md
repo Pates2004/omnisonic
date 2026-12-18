@@ -191,6 +191,20 @@ pozwalają je zmienić. Przekroczenie limitu kończy tylko procesy danej kontrol
 z podaniem etapu i logów. Nie uruchamia automatycznie reinstalacji ani CPU.
 Limity nie dotyczą pobierania, instalacji pakietów ani generowania mowy.
 
+When OmniSonic needs to fetch an OmniVoice or Whisper model, its progress
+window shows the download separately from loading the model into memory.
+Installed model files are reused offline; the desktop accepts two verified
+OmniVoice revisions with identical weights. Cancel stops the download worker;
+the app reports a stalled download after three minutes without progress and
+does not delete completed files when you retry. With progress windows disabled,
+the download status is shown in the main window.
+
+Po polsku: OmniSonic osobno pokazuje pobieranie modelu i wczytywanie do pamięci.
+Jeśli pliki są już dostępne lokalnie, program nie potrzebuje sieci. Pobieranie
+można anulować; po trzech minutach bez postępu pojawi się błąd z możliwością
+ponowienia operacji bez kasowania ukończonych plików. Po wyłączeniu okien postępu
+informacja o pobieraniu jest widoczna w głównym oknie.
+
 AMD ROCm is enabled as a supported profile, including the Radeon 8060S; support
 still depends on the GPU, Windows, and driver requirements in the backend matrix.
 The installer supplies the profile's ROCm SDK Python packages inside its private
@@ -751,6 +765,10 @@ without a console, model loading, or writes to the user's configuration.
 dialogs and stale callbacks. `tests/test_demo_reference.py` covers web clone
 options, error reporting, PCM clipping and long-reference Whisper calls without
 loading model weights. These regressions also run in CI.
+`tests/test_model_download.py` verifies cache fallback, progress, cancellation
+and stalled/failed workers without network access. For the actual wx progress
+window run `python -B -m tests.smoke_model_download_ui`; add `--network` to
+download a tiny public checkpoint into a disposable isolated cache.
 
 `tests/test_inference_validation.py` covers malformed presets and decoded audio;
 `tests/test_playback.py` covers output routing and pause/resume timing, and

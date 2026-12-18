@@ -53,6 +53,8 @@ class DispatchTests(unittest.TestCase):
             cfg={"show_progress": True},
             prog_timer=Mock(),
             gauge=Mock(),
+            operation_status=Mock(),
+            panel=Mock(),
             btn_stop=Mock(),
             Log=Mock(),
             _=lambda key: key,

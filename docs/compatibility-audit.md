@@ -1,4 +1,4 @@
-# Compatibility audit — 2026-09-09
+# Compatibility audit — upstream rechecked 2026-12-18
 
 ## Bundled OmniVoice
 
@@ -8,6 +8,10 @@ Compared both projects against the upstream default-branch commit
 is present. The earlier claim that its single-waveform denoiser fix was already
 included was incorrect: that omitted batch-axis fix was identified and applied
 on 2026-10-23, with six lightweight regressions and a real Torch CPU check.
+The [next upstream changes](https://github.com/k2-fsa/OmniVoice/compare/08be0b4ccbac3e13e374e86fbfead4b4cac343e2...e3c7218c)
+switch the fallback and data-preparation defaults to the official BosonAI
+tokenizer, which this checkout already uses, and update the project's README.
+There are no additional desktop inference controls in that comparison.
 Local differences preserve CPU-aware dtype/SDPA,
 validation, warning handling and previous code-quality fixes. Formatting was
 excluded from the semantic comparison.
