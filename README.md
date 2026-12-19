@@ -97,7 +97,7 @@ nadal są zapisywane wyłącznie na wyraźne polecenie użytkownika.
 
 - Windows 10 or newer;
 - Windows PowerShell 5.1 (included with supported Windows versions);
-- a 64-bit Python 3.10-3.13 installation is optional;
+- an x64 Python 3.10-3.13 installation is optional;
 - a supported NVIDIA, AMD, or Intel GPU is recommended for practical generation speed;
 - a working audio output device; microphone access is required only for recording.
 
@@ -108,10 +108,12 @@ The launcher selects and verifies one of four first-class acceleration profiles:
 - supported Intel Arc/Core Ultra Arc GPU on Windows 11 -> XPU;
 - everything else, or an explicit fallback -> CPU.
 
-Automatic priority on multi-GPU computers is CUDA, ROCm, XPU, then CPU. Merely
-finding an AMD or Intel display adapter is not enough: Auto mode checks the
-supported-hardware patterns in `installer_backends.json`, then validates the
-installed runtime with a real tensor operation. CPU inference can be very slow.
+Auto selects the only eligible GPU, asks which device to use if there are
+several, and uses CPU if none qualify. No GPU vendor has priority. The launcher
+installs only the chosen profile. CUDA 12.6 is used for recognized older NVIDIA
+architectures; other compatible NVIDIA cards use CUDA 12.8. The runtime verifies
+the chosen device with a tensor and attention test. The tests do not guarantee
+that a whole model fits in VRAM.
 WAV, FLAC, OGG/Vorbis, OGG/Opus, AIFF, AU, and CAF are decoded by the bundled
 audio stack without a separate FFmpeg installation. MP3 is supported by current
 bundled builds as well; uncommon formats can use the fallback decoder and may
@@ -254,10 +256,15 @@ start_desktop.bat -Backend XPU
 start_desktop.bat -Backend CPU
 ```
 
-The same values can be supplied through `OMNISONIC_BACKEND`. Priority is CLI,
-environment variable, saved CLI preference, then hardware autodetection. An
-accelerator failure offers Retry, CPU, diagnostic details, or Abort; fallback to
-CPU is never silent. ROCm currently requires Python 3.12, so portable Python
+The same values can be supplied through `OMNISONIC_BACKEND`. These are explicit
+overrides for the current launch; old saved backend files are no longer used.
+The CLI takes precedence over the environment variable. If a GPU fails the
+test, you can retry it, choose another GPU, use CPU for this launch, or cancel.
+A failed Windows inventory check does not trigger a CPU installation. When
+Windows and PyTorch list a device under different names or cannot distinguish
+identical cards, the launcher asks which PyTorch device to use. It never
+infers a card from the order of the Windows list.
+ROCm currently requires Python 3.12, so portable Python
 3.12.10 is selected when a compatible system interpreter is unavailable.
 
 To see why Auto chose a particular profile without updating or installing
@@ -267,15 +274,18 @@ anything, run this from the program folder:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\desktop_launcher.ps1 -HardwareOnly -Backend Auto
 ```
 
-Leave off `-Backend Auto` to see the effect of any saved or environment override.
+Leave off `-Backend Auto` to see the effect of an environment override.
 The short report shows GPU names, driver versions and the reasons devices were
 accepted or skipped; it does not change preferences or test PyTorch. The
 supported RX 9060 XT is recognized with common Windows name decorations such as
 `(TM)`. The RX 9060 without XT remains outside the bundled ROCm 7.2.1 profile.
 
-Po polsku: tryb `-HardwareOnly` pokazuje wykryte karty, sterowniki i powód wyboru
-profilu bez instalacji lub zmian ustawień. `-Backend Auto` pozwala sprawdzić
-autodetekcję niezależnie od wcześniej zapisanego wyboru CPU.
+Po polsku: jedna zgodna karta jest wybierana automatycznie. Przy kilku program
+pyta o urządzenie, bez pierwszeństwa producenta. Nie instaluje pakietów dla
+pozostałych kart. CPU włącza się automatycznie tylko przy braku zgodnych kart.
+Jeśli wybrana karta nie przejdzie testu, można spróbować innej, wybrać CPU na
+to uruchomienie albo anulować. Tryb `-HardwareOnly` pokazuje karty i sterowniki
+bez instalowania pakietów lub zapisywania ustawień.
 
 When **Hide launcher console** is enabled, normal launches are handed off to
 `pythonw.exe` so the console does not remain open with the application. The
@@ -606,7 +616,7 @@ start after updating, existing user-profile settings (or the old root-level
 is retained; subsequent reads and writes use the portable configuration only.
 The entire `config/` directory is ignored by Git. No other preset location is
 scanned or migrated. The program folder must be writable.
-Launcher Python/backend preferences also live in `config/`; Power Switch does
+The launcher Python preference also lives in `config/`; Power Switch does
 not transfer those hardware-specific preferences to another PC.
 
 **Automatically transcribe reference audio files** is disabled by default in

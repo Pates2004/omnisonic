@@ -276,7 +276,17 @@ def LoadRuntimeDependencies():
     load_waveform = _load_waveform
     resolve_voice_instruction = resolve_instruct
     startup_phase("runtime.accelerator.begin")
-    accelerator_info = detect_accelerator(_torch)
+    selected_device = os.environ.get("OMNISONIC_ACTIVE_DEVICE")
+    accelerator_info = detect_accelerator(_torch, selected_device)
+    selected_backend = os.environ.get("OMNISONIC_ACTIVE_BACKEND")
+    selected_name = os.environ.get("OMNISONIC_ACTIVE_DEVICE_NAME")
+    if selected_device and (
+        (selected_backend and accelerator_info.backend != selected_backend)
+        or (selected_name and accelerator_info.name != selected_name)
+    ):
+        raise RuntimeError(
+            "The selected GPU changed after validation. Restart OmniSonic to select it again."
+        )
     startup_phase("runtime.accelerator.ready")
     logging.info(
         "OmniSonic runtime ready: backend=%s, device=%s",

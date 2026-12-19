@@ -152,12 +152,17 @@ try {
                 }
                 function Get-BackendMatrix { return @{ profiles = @{} } }
                 function Get-VideoControllers { return @() }
+                function Get-NvidiaCapabilities { return @{} }
                 function Get-ProcessorName { return 'Synthetic CPU' }
                 function Get-HardwareInventory { return @() }
                 function Get-HardwareFingerprint { return 'SYNTHETIC_HARDWARE' }
                 function Get-SavedText { return '' }
                 function Resolve-RequestedBackend { return 'auto' }
-                function Get-HardwareBackend { return 'cpu' }
+                function Get-EligibleAccelerators { return @() }
+                function Select-StartupAccelerator {
+                    param($Candidates, $Matrix, $RequestedBackend, [switch]$DetectOnly)
+                    return [pscustomobject]@{ Name='CPU'; Backend='cpu'; ProfileKey='cpu' }
+                }
                 function Get-BackendProfile {
                     return [pscustomobject]@{ windows_min_build = 0; display_name = 'Synthetic CPU' }
                 }
@@ -199,6 +204,7 @@ try {
                     Assert-UpdateLaunch ($Python -eq (Join-Path $fixture 'env\python.exe')) 'Only the synthetic interpreter path is passed'
                     Assert-UpdateLaunch ($env:OMNISONIC_APP_DIR -eq $fixture) 'Application directory is synthetic'
                     Assert-UpdateLaunch ($env:OMNISONIC_ACTIVE_BACKEND -eq 'cpu') 'Selected backend reaches GUI'
+                    Assert-UpdateLaunch ($env:OMNISONIC_ACTIVE_DEVICE -eq 'cpu') 'Validated device reaches GUI'
                     if ($scenario -eq 'gui-failure') { throw 'EXPECTED_GUI_START_FAILURE' }
                     if ($scenario -eq 'first-run-then-configured') { $state.ProfileConfigured = $true }
                     $state.StartReturned = $true

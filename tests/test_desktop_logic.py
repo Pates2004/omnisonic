@@ -11,7 +11,13 @@ from unittest.mock import patch
 
 from tests.materials import scratch_directory
 
-from omnisonic.accelerator import detect_accelerator, format_diagnostics, validate_accelerator
+from omnisonic.accelerator import (
+    AcceleratorUnavailable,
+    DeviceChoiceRequired,
+    detect_accelerator,
+    format_diagnostics,
+    validate_accelerator,
+)
 from omnisonic.config import (
     APP_DATA_DIR,
     CONFIG_FILE,
@@ -395,7 +401,7 @@ class _FakeDeviceApi:
     def get_device_name(self, index):
         return self._name
 
-    def synchronize(self):
+    def synchronize(self, device=None):
         self.synchronized = True
 
     def empty_cache(self):
@@ -457,7 +463,7 @@ class AcceleratorTests(unittest.TestCase):
         self.assertTrue(xpu_torch.xpu.synchronized)
 
     def test_runtime_build_mismatch_is_rejected(self):
-        with self.assertRaisesRegex(RuntimeError, "Expected rocm"):
+        with self.assertRaisesRegex(RuntimeError, "not a valid AMD ROCm"):
             validate_accelerator("rocm", _FakeTorch(cuda="13.0"))
 
     def test_xpu_build_without_intel_gpu_is_not_a_cpu_build(self):
@@ -465,6 +471,50 @@ class AcceleratorTests(unittest.TestCase):
         runtime.__version__ = "2.11.0+xpu"
         with self.assertRaisesRegex(RuntimeError, "not CPU-only"):
             validate_accelerator("cpu", runtime)
+
+    def test_selected_rocm_device_is_not_inferred_from_the_windows_order(self):
+        torch = _FakeTorch(hip="7.2.1")
+        torch.cuda.device_count = lambda: 2
+        torch.cuda.get_device_name = ["Radeon RX 7900 XTX", "Radeon RX 9060 XT"].__getitem__
+        with patch.object(torch.cuda, "synchronize") as synchronize:
+            result = validate_accelerator(
+                "rocm", torch, choose_device=True, name="AMD Radeon(TM) RX 9060 XT"
+            )
+        self.assertEqual((result.device, result.name), ("cuda:1", "Radeon RX 9060 XT"))
+        synchronize.assert_called_once_with("cuda:1")
+        with patch.dict("os.environ", {"OMNISONIC_ACTIVE_DEVICE": "cuda:1"}):
+            self.assertIn("Device name: Radeon RX 9060 XT", format_diagnostics("test", torch))
+
+    def test_duplicate_or_changed_devices_require_explicit_runtime_choice(self):
+        torch = _FakeTorch(cuda="12.8")
+        torch.cuda.device_count = lambda: 2
+        torch.cuda.get_device_name = lambda _: "NVIDIA GeForce RTX 5070"
+        with self.assertRaises(DeviceChoiceRequired) as ambiguous:
+            validate_accelerator("cuda", torch, choose_device=True, name="NVIDIA GeForce RTX 5070")
+        self.assertEqual(
+            [item["device"] for item in ambiguous.exception.devices], ["cuda:0", "cuda:1"]
+        )
+        with self.assertRaises(DeviceChoiceRequired):
+            validate_accelerator(
+                "cuda", torch, choose_device=True, device="cuda:1", name="Different GPU"
+            )
+        self.assertEqual(
+            validate_accelerator(
+                "cuda", torch, choose_device=True, device="cuda:1", name="NVIDIA GeForce RTX 5070"
+            ).device,
+            "cuda:1",
+        )
+
+    def test_unavailable_gpu_is_distinct_from_the_wrong_installed_build(self):
+        torch = _FakeTorch(xpu=True)
+        torch.xpu._available = False
+        with self.assertRaises(AcceleratorUnavailable):
+            validate_accelerator("xpu", torch, choose_device=True)
+        with self.assertRaises(AcceleratorUnavailable):
+            detect_accelerator(torch, "xpu:1")
+        with self.assertRaises(RuntimeError) as wrong_build:
+            validate_accelerator("rocm", torch, choose_device=True)
+        self.assertNotIsInstance(wrong_build.exception, AcceleratorUnavailable)
 
 
 class ShortcutTests(unittest.TestCase):
@@ -740,7 +790,7 @@ class DesktopSourceTests(unittest.TestCase):
     def test_installer_backend_matrix_is_complete_and_detached_from_pyproject(self):
         root = Path(__file__).resolve().parents[1]
         matrix = json.loads((root / "installer_backends.json").read_text(encoding="utf-8"))
-        self.assertEqual(set(matrix["profiles"]), {"cuda", "rocm", "xpu", "cpu"})
+        self.assertEqual(set(matrix["profiles"]), {"cuda", "cuda_legacy", "rocm", "xpu", "cpu"})
         metadata = (root / "pyproject.toml").read_text(encoding="utf-8")
         self.assertNotIn("[tool.uv.sources]", metadata)
         self.assertNotIn("download.pytorch.org/whl/cu", metadata)

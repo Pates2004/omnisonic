@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "algorithm": "sha256-lf",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "files": [
     {
       "path": ".gitattributes",
@@ -57,7 +57,7 @@
     },
     {
       "path": "desktop_launcher.ps1",
-      "sha256": "705e91b11d4280372a4175c4ce22c3e75621dff0517e23fa0311abb1ee0e6ce3"
+      "sha256": "008278745983f25c6d4aac85929fe4ea1fbb85231f582c872e4513415f76ca4b"
     },
     {
       "path": "desktop_update_runtime.ps1",
@@ -177,7 +177,7 @@
     },
     {
       "path": "installer_backends.json",
-      "sha256": "ff4ae98b36f77e78e0e1768b87c837b077de6738c6edfabcf7df239f931dc398"
+      "sha256": "12e8b1ca38171f245d8a88e53bb3512067657ceae558bd40c95f04e943c4bb6b"
     },
     {
       "path": "installer_runtime.py",
@@ -197,15 +197,15 @@
     },
     {
       "path": "omnisonic/__init__.py",
-      "sha256": "4988f35cb39f7328fc0f917f69e8591d93f27bbf10dddf18547a4fcf8944b882"
+      "sha256": "c6782058a8c9608104ba7b66fbec92b6b804c485d3ba3604749ec0b762cdeeb5"
     },
     {
       "path": "omnisonic/accelerator.py",
-      "sha256": "a09e252db7dbbdeff9138691b09fdafb6df0d8845c90e42ca03df57a57cb226f"
+      "sha256": "a8258b3366430bec0c215fa38ce72f1078c076a468aa2fbcecb3eaf8164a6a6f"
     },
     {
       "path": "omnisonic/app.py",
-      "sha256": "c4b721c7bec57b1c4f6dbfb36d0e37ed62b6aa02d51c7f18bcaa570e41ec4d1c"
+      "sha256": "0476eb0c1149ca6f62662ff917f775fb71a79c825fa7eb2628583fc24a38442f"
     },
     {
       "path": "omnisonic/audio_devices.py",
@@ -501,11 +501,11 @@
     },
     {
       "path": "pyproject.toml",
-      "sha256": "0cf72fa368bb21ddbb50ee14306f33c6552130dc880fa10361170e16c1c32e7c"
+      "sha256": "3ea9707dd49b5aca70df51fde2fd6f6eee549b960ebc87c40d494e0eab8fa54c"
     },
     {
       "path": "README.md",
-      "sha256": "9ad4eee6e745ae56b5f9a159041b0eccf71d800e2da4689c3352e4c9bd7ace39"
+      "sha256": "b51134558d478d6a368e9bc63bbd7d704155908975c7918b8ff25402cfabf3dd"
     },
     {
       "path": "requirements-desktop.txt",
@@ -673,7 +673,7 @@
     },
     {
       "path": "tests/test_desktop_logic.py",
-      "sha256": "21cb7b6a6371e4efb4b9139d8fda36e5982b2c7c31098a61c9c87fca42bad524"
+      "sha256": "4f6abbe8d3686885e8bcd90a80d675a7c6edd7b943f8b858750988168818d3fb"
     },
     {
       "path": "tests/test_desktop_update_runtime.ps1",
@@ -709,7 +709,7 @@
     },
     {
       "path": "tests/test_launcher.ps1",
-      "sha256": "3ceb710c3d57c7ea6617a6348d48c07ca6c0d61fde3349045397ab2304a1d015"
+      "sha256": "40d0bad06b1dfa53e70900add4c5b8c121de398a41f1079a231fb4d411f7ae4e"
     },
     {
       "path": "tests/test_launcher_lifecycle.ps1",
@@ -861,7 +861,7 @@
     },
     {
       "path": "tests/test_update_launch_completion.ps1",
-      "sha256": "e68b6f5622a19965ae69be42a9261a94bc09bfb25d563559a2baad0651db0052"
+      "sha256": "372f27d77bfa792851ad43320a48efb3a0ee5929cf81285d219f03471dba98dc"
     },
     {
       "path": "tests/test_update_manifest.py",
@@ -885,7 +885,7 @@
     },
     {
       "path": "uv.lock",
-      "sha256": "51145c78ec05ffdb733d89991d5908767e736ccadf11334a4b291f095da142b1"
+      "sha256": "6cf20a9a39cc6b64336c45abae54a9e65a6a70b486029f9b84b20a283c9dba4a"
     },
     {
       "path": "wx_app.py",
