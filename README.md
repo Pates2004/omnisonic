@@ -260,6 +260,8 @@ The same values can be supplied through `OMNISONIC_BACKEND`. These are explicit
 overrides for the current launch; old saved backend files are no longer used.
 The CLI takes precedence over the environment variable. If a GPU fails the
 test, you can retry it, choose another GPU, use CPU for this launch, or cancel.
+A failed card does not hide the rest of the PyTorch device list. If another
+device is available in the same build, you can try it without reinstalling.
 A failed Windows inventory check does not trigger a CPU installation. When
 Windows and PyTorch list a device under different names or cannot distinguish
 identical cards, the launcher asks which PyTorch device to use. It never
@@ -284,7 +286,8 @@ Po polsku: jedna zgodna karta jest wybierana automatycznie. Przy kilku program
 pyta o urządzenie, bez pierwszeństwa producenta. Nie instaluje pakietów dla
 pozostałych kart. CPU włącza się automatycznie tylko przy braku zgodnych kart.
 Jeśli wybrana karta nie przejdzie testu, można spróbować innej, wybrać CPU na
-to uruchomienie albo anulować. Tryb `-HardwareOnly` pokazuje karty i sterowniki
+to uruchomienie albo anulować. Druga karta korzystająca z tego samego PyTorcha
+nie wymaga reinstalacji. Tryb `-HardwareOnly` pokazuje karty i sterowniki
 bez instalowania pakietów lub zapisywania ustawień.
 
 When **Hide launcher console** is enabled, normal launches are handed off to
@@ -296,9 +299,10 @@ startup/model-loading checkpoints and best-effort fatal traces are recorded in t
 `Workspace/launcher-logs/desktop-startup.log`. If the desktop quits before
 opening or takes longer than three minutes, the launcher reports that path
 instead of silently accepting the failed start. A failed hidden launch also
-displays a standard Windows error dialog. The console stays available during
-first-time installation and reappears if environment repair fails. Restart
-OmniSonic after changing this option.
+displays a standard Windows error dialog. If a launch with a hidden console
+needs a GPU or Python choice, it opens a keyboard-accessible Windows dialog.
+The console stays available during first-time installation. Restart OmniSonic
+after changing this option.
 
 The GUI is explicitly started with a normal window style even when its launcher
 is hidden. This fixes an invisible first-run Settings window on portable Python;
@@ -787,6 +791,10 @@ regression rejects `SW_HIDE` rather than accepting a PID marker alone. Optional
 `tests.smoke_startup_window`, launched through `Start-DesktopGui` as its
 `StartupModule`, checks native visibility of the real first-run Settings dialog
 without a console, model loading, or writes to the user's configuration.
+
+Optional `tests/smoke_accelerator_dialog.ps1` checks the native chooser used by
+hidden launcher starts, including selection and cancellation, without starting
+Python installation or GPU inference.
 
 `tests/test_operation_dispatch.py` covers queued GUI completions, cancellation
 dialogs and stale callbacks. `tests/test_demo_reference.py` covers web clone

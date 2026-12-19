@@ -516,6 +516,34 @@ class AcceleratorTests(unittest.TestCase):
             validate_accelerator("rocm", torch, choose_device=True)
         self.assertNotIsInstance(wrong_build.exception, AcceleratorUnavailable)
 
+    def test_driver_error_reading_one_device_does_not_hide_the_chosen_one(self):
+        torch = _FakeTorch(cuda="12.8")
+        torch.cuda.device_count = lambda: 2
+
+        def faulty_first(index):
+            if index == 0:
+                raise RuntimeError("Driver could not read device zero")
+            return "Working GPU"
+
+        torch.cuda.get_device_name = faulty_first
+        info = validate_accelerator("cuda", torch, choose_device=True, name="Working GPU")
+        self.assertEqual(info.device, "cuda:1")
+        with self.assertRaises(DeviceChoiceRequired) as choice:
+            validate_accelerator("cuda", torch, choose_device=True, name="Unavailable GPU")
+        self.assertEqual(choice.exception.devices, [{"device": "cuda:1", "name": "Working GPU"}])
+
+    def test_failed_compute_suggests_only_other_visible_devices(self):
+        torch = _FakeTorch(hip="7.2.1")
+        torch.cuda.device_count = lambda: 2
+        torch.cuda.get_device_name = ["First Radeon", "Second Radeon"].__getitem__
+        with patch.object(torch, "randn", side_effect=RuntimeError("Could not run a GPU kernel")):
+            with self.assertRaises(AcceleratorUnavailable) as failure:
+                validate_accelerator("rocm", torch, choose_device=True, name="First Radeon")
+        self.assertEqual(failure.exception.failed_device, "cuda:0")
+        self.assertEqual(
+            failure.exception.alternatives, [{"device": "cuda:1", "name": "Second Radeon"}]
+        )
+
 
 class ShortcutTests(unittest.TestCase):
     def test_shortcuts_are_canonicalized(self):
