@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "algorithm": "sha256-lf",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "files": [
     {
       "path": ".gitattributes",
@@ -33,7 +33,7 @@
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "9026b9dc24b2b19df9ce16aeb7d1b776187b2f16d68939c2f458fb4f8c3ad79a"
+      "sha256": "2803bce8958bf7c67dc76313c5314164aa2192eccb205b0d6e30b382e6c29b98"
     },
     {
       "path": ".github/workflows/stale.yml",
@@ -181,11 +181,11 @@
     },
     {
       "path": "langs/en.lng",
-      "sha256": "abca7cb2e5c195878a2f4e913e96f1df32b01c7d3f2527b97405711955a59a99"
+      "sha256": "394b421c1bc40033136d5cb4c84158eb8dfe644254213938f6b4b07ac0f31b06"
     },
     {
       "path": "langs/pl.lng",
-      "sha256": "9020fd77b94b2289288cc83a0c9c81a6c03bf72e3190cacc7191a68fc7dd1d2e"
+      "sha256": "119eeee4a4bbe684a6a53c23d4b54b8b032a1551c87c0d3669113a383a1f04e1"
     },
     {
       "path": "LICENSE",
@@ -193,7 +193,7 @@
     },
     {
       "path": "omnisonic/__init__.py",
-      "sha256": "cdac788e91e4f7e38454f67f63a9408bf8262d530a58e633d5b71c6d4c1906bb"
+      "sha256": "95aa08ecf92dfe34d89784f97cfd33fe401d024a73e7da5bf9cd332ce4ea12b9"
     },
     {
       "path": "omnisonic/accelerator.py",
@@ -201,7 +201,7 @@
     },
     {
       "path": "omnisonic/app.py",
-      "sha256": "c9f09ae69177c7091787c8e420ed0dff812e43e3c787355f5275380254cffcc1"
+      "sha256": "c4b721c7bec57b1c4f6dbfb36d0e37ed62b6aa02d51c7f18bcaa570e41ec4d1c"
     },
     {
       "path": "omnisonic/audio_devices.py",
@@ -217,7 +217,7 @@
     },
     {
       "path": "omnisonic/config.py",
-      "sha256": "d3825f1f40b436c15f8d7bf35b29e155e093bd5125b8fb74b29b570c6d1ae20d"
+      "sha256": "3f43fce696859c0b37e3a182d464bf34759e284cf55bf305fe155d6164c04620"
     },
     {
       "path": "omnisonic/files.py",
@@ -253,7 +253,7 @@
     },
     {
       "path": "omnisonic/shortcuts.py",
-      "sha256": "7d493aa8ea0c63585b6f31a7d4c0d82f6990b9b7ff1c97aefef19e392f9f3000"
+      "sha256": "fc7d8912d3ad5807d3a4cad9841151284b22cff7aa69bea04cf72e998e04a0ba"
     },
     {
       "path": "omnisonic/startup.py",
@@ -262,6 +262,14 @@
     {
       "path": "omnisonic/subtitles.py",
       "sha256": "1942113332676da3c451622085f8607cda9890012c5ad9285435ab4960b0ee3b"
+    },
+    {
+      "path": "omnisonic/support.py",
+      "sha256": "f85d7574d88940badbaeaa1f34baaf3740b71a4cd694e2849ac75f66841f4f08"
+    },
+    {
+      "path": "omnisonic/support_ui.py",
+      "sha256": "2040d2a4aee3163161a527cf7e08d21d332efb18cfb07e76a010c73ec3d76697"
     },
     {
       "path": "omnisonic/theme.py",
@@ -489,11 +497,11 @@
     },
     {
       "path": "pyproject.toml",
-      "sha256": "1b17dfe70ecb74f4b80fdc44a0fa856cc870fd1d3aa87f659ae569438499d37d"
+      "sha256": "519d9c0438fc41c32083198733e6d33e2c35f7e906fe665d4624b124434918d1"
     },
     {
       "path": "README.md",
-      "sha256": "959f9cce99f79f9458e78f30b64cde36c7dd29d4cefd68da524faa7f82d3090f"
+      "sha256": "27c52aa24c6ddf311d3fd1ff119a0e3b1462caa614b95d223f0b4527e49b9459"
     },
     {
       "path": "requirements-desktop.txt",
@@ -606,6 +614,10 @@
     {
       "path": "tests/smoke_subtitles_ui.py",
       "sha256": "9e9c08f11064f78abf8dff3c937ad33c9050605b9d8dc0dba7ea84c8718559d4"
+    },
+    {
+      "path": "tests/smoke_support_ui.py",
+      "sha256": "016f2f8280ef32b11792a77be38c33dda3bddd5ab64a8e072a3d0ee758bf6808"
     },
     {
       "path": "tests/smoke_tag_help.py",
@@ -820,6 +832,10 @@
       "sha256": "a683abde141392f1d47c005a070d7df7d151219e8dbe980f5a70aa7eb59e885a"
     },
     {
+      "path": "tests/test_support.py",
+      "sha256": "39e909377aa09cda0a0a1e5ad1915d7fb386cd3889938b86fc14bd9a92a30652"
+    },
+    {
       "path": "tests/test_tag_help.py",
       "sha256": "98cab37e7df0bfee128c80837d3d8113f8dc4bccfed58628fa47dfe3f5dfa2ff"
     },
@@ -865,7 +881,7 @@
     },
     {
       "path": "uv.lock",
-      "sha256": "2067cde415c1be8f676b95762c562a871e2dcefe8a47e06189d8cf7702d31d61"
+      "sha256": "59cfeccec1bfcf6932769f83ec31623d0db9c7b61c9452d8aff057b79db263f3"
     },
     {
       "path": "wx_app.py",

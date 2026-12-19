@@ -243,6 +243,14 @@ def normalize_config(config: Mapping[str, Any] | None) -> dict[str, Any]:
             bindings[definition.key] = definition.default
         shortcut_enabled = raw_enabled.get(definition.key, True)
         enabled[definition.key] = shortcut_enabled if isinstance(shortcut_enabled, bool) else True
+    if "report_issue" not in raw_bindings and "report_issue" not in raw_enabled:
+        # Adding a default must not take over a key in an existing profile or
+        # make unrelated Settings changes fail shortcut conflict validation.
+        if any(
+            key != "report_issue" and enabled[key] and value == bindings["report_issue"]
+            for key, value in bindings.items()
+        ):
+            enabled["report_issue"] = False
     result["shortcut_bindings"] = bindings
     result["shortcut_enabled"] = enabled
     return result

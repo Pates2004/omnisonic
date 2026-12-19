@@ -46,6 +46,7 @@ from .shortcuts import (
     shortcut_parts,
 )
 from .theme import apply_theme, theme_for_window
+from .support_ui import contact_panel, show_report, show_supporters, support_author
 from .validation import (
     normalize_pasted_path,
     operation_error_message,
@@ -845,9 +846,11 @@ class SettingsDialog(wx.Dialog):
             tab_sys = scrolled.ScrolledPanel(notebook)
             tab_opts = scrolled.ScrolledPanel(notebook)
             tab_shortcuts = scrolled.ScrolledPanel(notebook)
+            tab_contact = scrolled.ScrolledPanel(notebook)
             notebook.AddPage(tab_sys, self._("tab_system"))
             notebook.AddPage(tab_opts, self._("tab_ai_opts"))
             notebook.AddPage(tab_shortcuts, self._("tab_shortcuts"))
+            notebook.AddPage(tab_contact, self._("support_contact"))
 
         vbox_app = wx.BoxSizer(wx.VERTICAL)
         label = wx.StaticText(tab_app, label=self._("lang_lbl"))
@@ -1129,6 +1132,8 @@ class SettingsDialog(wx.Dialog):
             tab_opts.SetSizer(vbox_opts)
             tab_opts.SetupScrolling(scroll_x=False)
             self.SetupShortcutsTab(tab_shortcuts)
+            contact_panel(tab_contact, self, self._, self.OnReportIssue, self.spin_font.GetValue)
+            tab_contact.SetupScrolling(scroll_x=False)
 
         vbox_main.Add(notebook, 1, wx.EXPAND | wx.ALL, 5)
 
@@ -1659,6 +1664,17 @@ class SettingsDialog(wx.Dialog):
                 wx.OK | wx.ICON_ERROR,
             )
 
+    def OnReportIssue(self):
+        frame = self.GetParent()
+        show_report(
+            self,
+            self._,
+            self.lang,
+            self.txt_diagnostics.GetValue,
+            frame.status_text.GetValue if hasattr(frame, "status_text") else lambda: "",
+            self.spin_font.GetValue(),
+        )
+
     def OnSave(self, event):
         self.lang = self.avail_langs[self.cb_lang.GetSelection()]
         self.cfg["language"] = self.lang
@@ -2004,6 +2020,27 @@ class OmniVoiceFrame(BatchTabMixin, wx.Frame):
         self.Bind(wx.EVT_MENU, self.OnShowSubtitleHelp, item_subtitles)
         item_attributes = helpMenu.Append(wx.ID_ANY, self._("voice_attributes_help_title"))
         self.Bind(wx.EVT_MENU, self.OnShowVoiceAttributes, item_attributes)
+        helpMenu.AppendSeparator()
+        item_report = helpMenu.Append(wx.ID_ANY, self._("support_report"))
+        self.Bind(wx.EVT_MENU, self.OnReportIssue, item_report)
+        self.shortcut_menu_items["report_issue"] = (item_report, "support_report")
+        support_menu = wx.Menu()
+        for provider, key in (("PayPal", "support_paypal"), ("Patreon", "support_patreon")):
+            item = support_menu.Append(wx.ID_ANY, self._(key))
+            self.Bind(
+                wx.EVT_MENU,
+                lambda event, provider=provider: support_author(
+                    self, self._, provider, self.cfg.get("font_size", 10)
+                ),
+                item,
+            )
+        helpMenu.AppendSubMenu(support_menu, self._("support_author"))
+        item_supporters = helpMenu.Append(wx.ID_ANY, self._("supporters_title"))
+        self.Bind(
+            wx.EVT_MENU,
+            lambda event: show_supporters(self, self._, self.cfg.get("font_size", 10)),
+            item_supporters,
+        )
         menubar.Append(helpMenu, self._("menu_help"))
 
         self.SetMenuBar(menubar)
@@ -4367,6 +4404,16 @@ class OmniVoiceFrame(BatchTabMixin, wx.Frame):
             )
         finally:
             self._UpdateRecordingControls(btn)
+
+    def OnReportIssue(self, event):
+        show_report(
+            self,
+            self._,
+            self.cfg.get("language", "en"),
+            lambda: format_diagnostics(__version__, torch),
+            self.status_text.GetValue,
+            self.cfg.get("font_size", 10),
+        )
 
     def OnShowTags(self, event):
         dialog = ReadOnlyTextDialog(

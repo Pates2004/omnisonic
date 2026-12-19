@@ -839,6 +839,46 @@ same arguments to verify repeated model release/reload on the selected hardware.
 - `omnisonic/accelerator.py` — backend-neutral runtime selection, smoke tests,
   and diagnostics used by both the launcher and desktop application.
 
+## Kontakt, zgłoszenia i wsparcie / Contact, feedback and support
+
+Wybierz **Pomoc → Zgłoś błąd lub propozycję**, **Ustawienia → Kontakt** albo
+domyślny skrót `Ctrl+F2`.
+Wpisz temat i opis; adres do odpowiedzi oraz diagnostyka, końcówka logu startu i
+komunikaty sesji są opcjonalne. Podgląd pokazuje dane, zanim je udostępnisz.
+Domyślnie program otwiera szkic e-maila z tematem `[OmniSonic …]`; sam niczego
+nie wysyła. Wybrane logi możesz zapisać z podglądu jako ZIP i dołączyć ręcznie.
+
+Use **Help → Report a bug or suggestion**, **Settings → Contact**, or the
+default `Ctrl+F2` shortcut. The reply
+address, technical diagnostics, recent startup log and session messages are
+optional. Review the report before sharing. The default opens an OmniSonic
+e-mail draft for you to send; save a report ZIP to attach optional logs manually.
+
+Administratorzy / Administrators: optional `config/support.json` in the program
+folder can set an independent OmniSonic relay:
+
+```json
+{
+  "endpoint_url": "https://example.com/omnisonic/report",
+  "support_email": "support@example.com"
+}
+```
+
+The relay receives a JSON POST with `app_name`, `app_version`, `language`,
+`issue_type`, `sender_name`, `sender_email`, `subject`, `message`,
+`created_utc`, and optional log ZIP in `attachments` (base64). A successful
+response must acknowledge receipt with `{"ok": true}`. Do not distribute SMTP
+passwords. Without an endpoint only the default mail app is used.
+
+Wsparcie jest całkowicie dobrowolne / Support is entirely optional:
+[PayPal](https://paypal.me/shadowpates) or [Patreon](https://patreon.com/pates2004).
+Both are available in **Help → Support the author** and **Settings → Contact**.
+OmniSonic asks before opening the provider and does not process payments.
+**Help → Supporters** shows the acknowledgements; names are only added by the
+author with permission. / Program prosi o zgodę przed otwarciem serwisu i nie
+obsługuje płatności. **Pomoc → Wspierający** otwiera podziękowania; nazwiska lub
+pseudonimy dodaje tylko autor po uzyskaniu zgody.
+
 ## Credits and license
 
 - OmniSonic desktop application: Pates2004;

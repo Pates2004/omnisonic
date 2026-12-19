@@ -21,6 +21,7 @@ SHORTCUT_DEFINITIONS = (
     ShortcutDefinition("record", "shortcut_action_record", "Ctrl+R"),
     ShortcutDefinition("play_pause", "shortcut_action_play_pause", "Ctrl+P"),
     ShortcutDefinition("stop_playback", "shortcut_action_stop_playback", "Ctrl+Shift+P"),
+    ShortcutDefinition("report_issue", "support_report", "Ctrl+F2"),
 )
 
 _MODIFIER_ALIASES = {
