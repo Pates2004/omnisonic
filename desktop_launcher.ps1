@@ -11,6 +11,7 @@ param(
     [switch]$BootstrapOnly,
     [switch]$InstallOnly,
     [switch]$SelfTest,
+    [switch]$HardwareOnly,
     [switch]$QueryHiddenLaunch,
     [Parameter(DontShow)]
     [switch]$HiddenLaunch
@@ -846,12 +847,12 @@ function Get-ProfileFingerprint {
 function Get-VideoControllers {
     try {
         return @(Get-CimInstance Win32_VideoController -ErrorAction Stop |
-            Select-Object Name, PNPDeviceID)
+            Select-Object Name, PNPDeviceID, DriverVersion, InstalledDisplayDrivers, ConfigManagerErrorCode)
     }
     catch {
         try {
             return @(Get-WmiObject Win32_VideoController -ErrorAction Stop |
-                Select-Object Name, PNPDeviceID)
+                Select-Object Name, PNPDeviceID, DriverVersion, InstalledDisplayDrivers, ConfigManagerErrorCode)
         }
         catch {
             Write-WarningMessage "Windows GPU inventory could not be read; CPU will be used in Auto mode."
@@ -874,42 +875,84 @@ function Get-ProcessorName {
     }
 }
 
-function Test-ProfileHardwareName {
-    param([object]$Profile, [string]$Name)
-    foreach ($pattern in @($Profile.supported_hardware_patterns)) {
+function ConvertTo-HardwareMatchName {
+    param([string]$Name)
+    # Driver names can include "(TM)", "(R)", real trademark characters, or
+    # multiple spaces. Keep model tokens and vendor IDs intact.
+    return (($Name -replace '\(\s*(?:TM|R)\s*\)|[\u2122\u00AE]', ' ') -replace '\s+', ' ').Trim()
+}
+
+function Test-HardwarePatterns {
+    param([object[]]$Patterns, [string]$Name)
+    foreach ($pattern in $Patterns) {
         if ($Name -match $pattern) { return $true }
     }
     return $false
+}
+
+function Get-VideoControllerValue {
+    param([object]$Controller, [string]$Key)
+    $property = $Controller.PSObject.Properties[$Key]
+    if ($property) { return $property.Value }
+    return $null
 }
 
 function Get-HardwareInventory {
     param([object[]]$Controllers, [string]$ProcessorName, [object]$Matrix)
     $items = @()
     foreach ($controller in @($Controllers)) {
+        if ($null -eq $controller) { continue }
         $name = [string]$controller.Name
         $pnp = [string]$controller.PNPDeviceID
+        $matchName = ConvertTo-HardwareMatchName $name
         $vendor = "other"
         $backend = "cpu"
-        if ($name -match "NVIDIA" -or $pnp -match "VEN_10DE") {
-            $vendor = "nvidia"; $backend = "cuda"
+        $pci = [regex]::Match($pnp, '(?i)^PCI\\VEN_([0-9a-f]{4})(?=&|$)')
+        if ($pci.Success) {
+            # A PCI vendor is more specific than text in the driver name.
+            switch ($pci.Groups[1].Value.ToUpperInvariant()) {
+                '10DE' { $vendor = 'nvidia'; $backend = 'cuda' }
+                '1002' { $vendor = 'amd'; $backend = 'rocm' }
+                '8086' { $vendor = 'intel'; $backend = 'xpu' }
+            }
         }
-        elseif ($name -match "AMD|Radeon" -or $pnp -match "VEN_1002") {
-            $vendor = "amd"; $backend = "rocm"
-        }
-        elseif ($name -match "Intel" -or $pnp -match "VEN_8086") {
-            $vendor = "intel"; $backend = "xpu"
-        }
+        elseif ($matchName -match '\bNVIDIA\b') { $vendor = 'nvidia'; $backend = 'cuda' }
+        elseif ($matchName -match '\b(?:AMD|Radeon)\b') { $vendor = 'amd'; $backend = 'rocm' }
+        elseif ($matchName -match '\bIntel\b') { $vendor = 'intel'; $backend = 'xpu' }
+
+        $deviceError = Get-VideoControllerValue $controller 'ConfigManagerErrorCode'
+        $drivers = @(Get-VideoControllerValue $controller 'InstalledDisplayDrivers') -join ','
+        $fallback = ($drivers -match '\bBasicDisplay(?:\.sys)?\b') -or
+            ($matchName -match '(?:Microsoft (?:Basic|Remote) Display Adapter|Podstawowa karta graficzna Microsoft)')
+        $supported = $false
+        $reason = 'vendor'
         $profile = Get-BackendProfile $Matrix $backend
-        $matchText = "$name $ProcessorName"
-        $supported = $backend -eq "cuda" -or (
-            $backend -ne "cpu" -and (Test-ProfileHardwareName $profile $matchText)
-        )
+        if ($null -ne $deviceError -and $deviceError -ne 0) { $reason = 'device-error' }
+        elseif ($fallback) { $reason = 'fallback-driver' }
+        elseif ($backend -ne 'cpu') {
+            $supported = $backend -eq 'cuda' -or
+                (Test-HardwarePatterns @($profile.supported_hardware_patterns) $matchName)
+            # A Ryzen APU may report only "AMD Radeon Graphics". Its processor
+            # name is not evidence that an unrelated discrete Radeon works.
+            if (-not $supported -and $backend -eq 'rocm' -and
+                $matchName -match '^(?:AMD )?Radeon Graphics$') {
+                $processors = $profile.PSObject.Properties['integrated_processor_patterns']
+                if ($processors) {
+                    $supported = Test-HardwarePatterns @($processors.Value) (ConvertTo-HardwareMatchName $ProcessorName)
+                }
+            }
+            $reason = if ($supported) { 'candidate' } else { 'model' }
+        }
         $items += [pscustomobject]@{
             Name = $name
             PNPDeviceID = $pnp
             Vendor = $vendor
             Backend = $backend
             Supported = [bool]$supported
+            Reason = $reason
+            DeviceError = $deviceError
+            DriverVersion = [string](Get-VideoControllerValue $controller 'DriverVersion')
+            MinimumBuild = [int]$profile.windows_min_build
         }
     }
     return $items
@@ -925,7 +968,7 @@ function Get-HardwareBackend {
         $profile = Get-BackendProfile $Matrix $candidate
         if ($WindowsBuild -lt [int]$profile.windows_min_build) { continue }
         if (@($Inventory | Where-Object {
-            $_.Backend -eq $candidate -and $_.Supported
+            $null -ne $_ -and $_.Backend -eq $candidate -and $_.Supported
         }).Count -gt 0) { return $candidate }
     }
     return "cpu"
@@ -934,6 +977,7 @@ function Get-HardwareBackend {
 function Get-HardwareFingerprint {
     param([object[]]$Controllers, [string]$ProcessorName)
     $devices = foreach ($controller in @($Controllers) | Sort-Object Name, PNPDeviceID) {
+        if ($null -eq $controller) { continue }
         "$([string]$controller.Name)|$([string]$controller.PNPDeviceID)"
     }
     return Get-StringSha256 ((@($ProcessorName) + @($devices)) -join "||")
@@ -1711,16 +1755,37 @@ function Install-RuntimeTransaction {
 }
 
 function Show-HardwareSummary {
-    param([object[]]$Inventory, [string]$SelectedBackend, [object]$Profile)
+    param(
+        [object[]]$Inventory, [string]$SelectedBackend, [object]$Profile,
+        [string]$RequestedBackend, [string]$RequestSource,
+        [int]$WindowsBuild
+    )
     Write-Step "Detecting hardware..."
-    foreach ($item in @($Inventory)) {
-        $support = if ($item.Supported) { "supported candidate" } else { "not supported by this profile" }
-        Write-Host "  $($item.Name) [$($item.Vendor), $support]"
+    Write-Host "  Windows build: $WindowsBuild; requested / wybrano: $RequestedBackend ($RequestSource)"
+    $adapters = @($Inventory | Where-Object { $null -ne $_ })
+    foreach ($item in $adapters) {
+        $support = switch ($item.Reason) {
+            'candidate' {
+                if ($WindowsBuild -lt $item.MinimumBuild) {
+                    "requires Windows build $($item.MinimumBuild) / wymagany build Windows $($item.MinimumBuild)"
+                } else { 'supported candidate / karta zgodna z lista profilu' }
+            }
+            'device-error' { "Windows device error $($item.DeviceError) / blad urzadzenia $($item.DeviceError)" }
+            'fallback-driver' { 'basic or remote display driver / sterownik podstawowy lub zdalny' }
+            'model' { 'model name not recognized by the profile / nazwa modelu nieznana dla profilu' }
+            default { 'unsupported GPU vendor / nieobslugiwany producent GPU' }
+        }
+        $driver = if ($item.DriverVersion) { "; driver / sterownik: $($item.DriverVersion)" } else { '' }
+        Write-Host "  $($item.Name) [$($item.Vendor), $support$driver]"
     }
-    if (@($Inventory).Count -eq 0) { Write-Host "  No physical video controller was detected." }
+    if ($adapters.Count -eq 0) { Write-Host "  No video controller was detected / Nie wykryto karty graficznej." }
     if ($SelectedBackend -eq "cpu") {
-        Write-WarningMessage "No supported GPU accelerator was selected. OmniSonic will use CPU and generation can be substantially slower."
-        Write-Host "Nie wybrano obslugiwanego akceleratora GPU. OmniSonic uzyje CPU, wiec generowanie moze byc znacznie wolniejsze."
+        if ($RequestedBackend -eq 'cpu') {
+            Write-Step "CPU was requested ($RequestSource). / Tryb CPU wybrano wprost ($RequestSource)."
+        } else {
+            Write-WarningMessage "Auto found no GPU that passed the checks above. / Tryb Auto nie znalazl GPU spelniajacego wymagania powyzej."
+        }
+        Write-Host "OmniSonic will use CPU; generation may be slower. / OmniSonic uzyje CPU; generowanie moze byc wolniejsze."
     }
     else {
         Write-Step "$($Profile.display_name) selected."
@@ -1863,6 +1928,7 @@ function Invoke-SelfTest {
 }
 
 function Invoke-LauncherSession {
+    param([switch]$DetectOnly)
     $matrix = Get-BackendMatrix
     $controllers = Get-VideoControllers
     $processorName = Get-ProcessorName
@@ -1871,27 +1937,36 @@ function Invoke-LauncherSession {
     $savedBackend = Get-SavedText $BackendFile
     $requestedBackend = Resolve-RequestedBackend $BackendWasExplicit $Backend `
         $env:OMNISONIC_BACKEND $savedBackend
+    $requestSource = if ($BackendWasExplicit) { '-Backend' }
+        elseif (-not [string]::IsNullOrWhiteSpace($env:OMNISONIC_BACKEND)) { 'OMNISONIC_BACKEND' }
+        elseif ($savedBackend -in @('auto', 'cuda', 'rocm', 'xpu', 'cpu')) { 'saved setting / zapisane ustawienie' }
+        else { 'default / domyslnie' }
+    $windowsBuild = [Environment]::OSVersion.Version.Build
     $initialRequestedBackend = $requestedBackend
     $selectedBackend = if ($requestedBackend -eq "auto") {
-        Get-HardwareBackend $inventory $matrix
+        Get-HardwareBackend $inventory $matrix $windowsBuild
     }
     else { $requestedBackend }
     $profile = Get-BackendProfile $matrix $selectedBackend
-    if ([Environment]::OSVersion.Version.Build -lt [int]$profile.windows_min_build) {
+    if ($windowsBuild -lt [int]$profile.windows_min_build) {
         if ($requestedBackend -ne "auto") {
             throw "$($profile.display_name) requires Windows build $($profile.windows_min_build) or newer."
         }
         $selectedBackend = "cpu"
         $profile = Get-BackendProfile $matrix "cpu"
     }
-    Show-HardwareSummary $inventory $selectedBackend $profile
+    Show-HardwareSummary $inventory $selectedBackend $profile $requestedBackend $requestSource $windowsBuild
     if ($requestedBackend -ne "auto" -and $selectedBackend -ne "cpu") {
         $matchingHardware = @($inventory | Where-Object {
-            $_.Backend -eq $selectedBackend -and $_.Supported
+            $null -ne $_ -and $_.Backend -eq $selectedBackend -and $_.Supported
         })
         if ($matchingHardware.Count -eq 0) {
             Write-WarningMessage "$($profile.display_name) was forced without a supported matching GPU. Runtime validation will decide whether it can be used."
         }
+    }
+    if ($DetectOnly) {
+        Write-Step "Hardware only; the runtime was not tested or changed. / Tylko sprzet; nie sprawdzano ani nie zmieniano srodowiska."
+        return
     }
     $modeSelection = Resolve-PythonMode $Mode $ModeWasExplicit $profile
     if ($modeSelection.Mode -eq "Website") { return }
@@ -1973,6 +2048,7 @@ function Invoke-Main {
         return
     }
     if ($SelfTest) { Invoke-SelfTest; return }
+    if ($HardwareOnly) { Invoke-LauncherSession -DetectOnly; return }
     $launcherLock = Enter-LauncherLock
     try { Invoke-LauncherSession }
     finally { $launcherLock.Dispose() }

@@ -71,6 +71,79 @@ $apu = @([pscustomobject]@{
 })
 $inventory = Get-HardwareInventory $apu "AMD Ryzen AI MAX+ 395" $matrix
 Assert-Test ((Get-HardwareBackend $inventory $matrix 26100) -eq "rocm") "Radeon 8060S"
+& {
+    function New-TestVideoController {
+        param([string]$Name, [string]$Vendor = '1002', [int]$DeviceError = 0, [string]$Drivers = '')
+        return [pscustomobject]@{
+            Name = $Name
+            PNPDeviceID = "PCI\VEN_$Vendor&DEV_0000"
+            DriverVersion = '1.2.3.4'
+            ConfigManagerErrorCode = $DeviceError
+            InstalledDisplayDrivers = $Drivers
+        }
+    }
+
+    foreach ($name in @(
+        'AMD Radeon RX 9060 XT',
+        'AMD Radeon(TM) RX 9060 XT',
+        ("AMD Radeon" + [char]0x2122 + " RX" + [char]0x00A0 + "9060 XT"),
+        'XFX Swift RX9060-XT'
+    )) {
+        $devices = Get-HardwareInventory @(New-TestVideoController $name) 'Test CPU' $matrix
+        Assert-Test ((Get-HardwareBackend $devices $matrix 26300) -eq 'rocm') "RX 9060 XT alias: $name"
+        Assert-Test ((Get-HardwareBackend $devices $matrix 19045) -eq 'cpu') "ROCm still requires Windows 11"
+    }
+
+    foreach ($name in @('AMD Radeon RX 9060', 'AMD Radeon RX 90600 XT', 'AMD Radeon RX 9060 XTX')) {
+        $devices = Get-HardwareInventory @(New-TestVideoController $name) 'AMD Ryzen AI MAX+ 395' $matrix
+        Assert-Test ((Get-HardwareBackend $devices $matrix 26300) -eq 'cpu') "Do not grant support to a different discrete model: $name"
+    }
+    $genericApu = Get-HardwareInventory @(New-TestVideoController 'AMD Radeon(TM) Graphics') 'AMD Ryzen AI MAX+ 395' $matrix
+    Assert-Test ((Get-HardwareBackend $genericApu $matrix 26300) -eq 'rocm') "Generic APU name uses supported processor"
+    $genericUnknown = Get-HardwareInventory @(New-TestVideoController 'AMD Radeon(TM) Graphics') 'Ordinary CPU' $matrix
+    Assert-Test ((Get-HardwareBackend $genericUnknown $matrix 26300) -eq 'cpu') "Unverified integrated GPU remains CPU"
+    $spacedApu = Get-HardwareInventory @(New-TestVideoController 'AMD Radeon(TM) 8050 S Graphics') 'Test CPU' $matrix
+    Assert-Test ((Get-HardwareBackend $spacedApu $matrix 26300) -eq 'rocm') 'AMD-documented spaced APU model is recognized'
+
+    $brokenNvidia = New-TestVideoController 'NVIDIA GeForce Synthetic' '10DE' 31
+    $basicNvidia = New-TestVideoController 'Microsoft Basic Display Adapter' '10DE'
+    $amd = New-TestVideoController 'AMD Radeon(TM) RX 9060 XT'
+    $nvidia = New-TestVideoController 'NVIDIA GeForce Synthetic' '10DE'
+    $intel = New-TestVideoController 'Intel(R) Arc Graphics' '8086'
+    $devices = Get-HardwareInventory @($brokenNvidia, $basicNvidia, $amd) 'Test CPU' $matrix
+    Assert-Test ($devices[0].Reason -eq 'device-error' -and $devices[0].DeviceError -eq 31) 'Windows GPU driver error is explicit'
+    Assert-Test ($devices[1].Reason -eq 'fallback-driver') 'Basic display driver rejected despite NVIDIA PCI ID'
+    Assert-Test ((Get-HardwareBackend $devices $matrix 26300) -eq 'rocm') 'Broken/disabled NVIDIA does not preempt usable AMD'
+    $hybrid = Get-HardwareInventory @($nvidia, $amd, $intel) 'Test CPU' $matrix
+    Assert-Test ((Get-HardwareBackend $hybrid $matrix 26300) -eq 'cuda') 'Usable NVIDIA still wins in Auto'
+    $intelOnly = Get-HardwareInventory @($intel) 'Test CPU' $matrix
+    Assert-Test ((Get-HardwareBackend $intelOnly $matrix 26300) -eq 'xpu') 'Intel Arc still selects XPU'
+    $devices = Get-HardwareInventory @(New-TestVideoController 'Intel compatible AMD Radeon RX 9060 XT') 'Test CPU' $matrix
+    Assert-Test ((Get-HardwareBackend $devices $matrix 26300) -eq 'rocm') 'PCI vendor wins over conflicting display name'
+
+    $cpuProfile = Get-BackendProfile $matrix 'cpu'
+    $absent = Get-HardwareInventory $null 'Test CPU' $matrix
+    Assert-Test ((Get-HardwareBackend $absent $matrix 26300) -eq 'cpu') 'Empty WMI inventory selects CPU without a null-adapter error'
+    $summary = (Show-HardwareSummary $absent 'cpu' $cpuProfile 'auto' 'default / domyslnie' 26300 6>&1) -join "`n"
+    Assert-Test ($summary -match 'No video controller was detected') 'Missing inventory is explicitly reported'
+    $summary = (Show-HardwareSummary $genericApu 'cpu' $cpuProfile 'auto' 'default / domyslnie' 19045 6>&1) -join "`n"
+    Assert-Test ($summary -match 'requires Windows build 22000' -and $summary -match 'Auto found no GPU') 'CPU report explains the OS gate'
+    $summary = (Show-HardwareSummary @($genericApu) 'cpu' $cpuProfile 'cpu' 'OMNISONIC_BACKEND' 26300 6>&1) -join "`n"
+    Assert-Test ($summary -match 'CPU was requested \(OMNISONIC_BACKEND\)' -and $summary -notmatch 'Auto found no GPU') 'Forced CPU is not reported as incompatibility'
+    & {
+        $HardwareOnly = $true
+        $BackendWasExplicit = $true
+        $Backend = 'Auto'
+        function Get-VideoControllers { return @($amd) }
+        function Get-ProcessorName { return 'Test CPU' }
+        function Get-SavedText { return 'cpu' }
+        function Enter-LauncherLock { throw 'Diagnostic must not acquire the launch lock' }
+        function Resolve-PythonMode { throw 'Diagnostic must not resolve or modify Python' }
+        function Save-BackendPreference { throw 'Diagnostic must not persist the backend' }
+        $summary = (Invoke-Main 6>&1) -join "`n"
+        Assert-Test ($summary -match 'Hardware only' -and $summary -match 'requested / wybrano: auto \(-Backend\)') 'Diagnostic reports the CLI override without touching the runtime or preference'
+    }
+}
 Assert-Test (-not $profile.experimental) "ROCm is supported"
 Assert-Test (-not (Test-CompatiblePython "" $profile)) "Missing Python path"
 Assert-Test (-not (Test-ReadyMarkerData ([pscustomobject]@{}) "rocm" "h" "p" "v" $profile)) "Malformed marker"

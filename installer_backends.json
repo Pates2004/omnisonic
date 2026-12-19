@@ -44,12 +44,14 @@
       "supported_hardware_patterns": [
         "Radeon RX 9070(?: XT)?",
         "Radeon AI PRO R9700",
-        "Radeon RX 9060 XT",
+        "\\bRX[ -]*9060[ -]*XT\\b",
         "Radeon RX 7900 XTX",
         "Radeon PRO W7900(?: Dual Slot)?",
         "Radeon RX 7700",
-        "Radeon.*80(?:40|50|60)S",
-        "Radeon.*8(?:80|90)M",
+        "\\bRadeon\\s+80(?:40|50|60)\\s*S\\b",
+        "\\bRadeon\\s+8(?:80|90)\\s*M\\b"
+      ],
+      "integrated_processor_patterns": [
         "Ryzen AI Max\\+(?: PRO)? 395",
         "Ryzen AI Max(?: PRO)? 390",
         "Ryzen AI Max(?: PRO)? 385",

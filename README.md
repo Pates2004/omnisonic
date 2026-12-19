@@ -260,6 +260,23 @@ accelerator failure offers Retry, CPU, diagnostic details, or Abort; fallback to
 CPU is never silent. ROCm currently requires Python 3.12, so portable Python
 3.12.10 is selected when a compatible system interpreter is unavailable.
 
+To see why Auto chose a particular profile without updating or installing
+anything, run this from the program folder:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\desktop_launcher.ps1 -HardwareOnly -Backend Auto
+```
+
+Leave off `-Backend Auto` to see the effect of any saved or environment override.
+The short report shows GPU names, driver versions and the reasons devices were
+accepted or skipped; it does not change preferences or test PyTorch. The
+supported RX 9060 XT is recognized with common Windows name decorations such as
+`(TM)`. The RX 9060 without XT remains outside the bundled ROCm 7.2.1 profile.
+
+Po polsku: tryb `-HardwareOnly` pokazuje wykryte karty, sterowniki i powód wyboru
+profilu bez instalacji lub zmian ustawień. `-Backend Auto` pozwala sprawdzić
+autodetekcję niezależnie od wcześniej zapisanego wyboru CPU.
+
 When **Hide launcher console** is enabled, normal launches are handed off to
 `pythonw.exe` so the console does not remain open with the application. The
 launcher waits for the actual Python process to open an application window;
