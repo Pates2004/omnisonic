@@ -52,6 +52,7 @@ def main():
             patch.object(desktop.OmniVoiceFrame, "ApplyConsoleState"),
             patch.object(desktop.OmniVoiceFrame, "RefreshPresets"),
             patch.object(ui, "_launch_target", return_value=True) as launch,
+            patch.object(ui, "load_delivery", return_value=support.Delivery()),
             patch.object(wx, "MessageBox", side_effect=AssertionError("unexpected message box")),
         ):
             frame = desktop.OmniVoiceFrame(cfg, None)
@@ -103,6 +104,9 @@ def main():
                 try:
                     assert not dialog.subject.IsShown()
                     assert not any(box.IsChecked() for box, _, _ in dialog.attachments)
+                    assert dialog.github_button.GetName() == frame._("support_github")
+                    assert dialog.review_button.GetName() == frame._("support_mail_choice")
+                    assert dialog.relay_button is None
                     dialog.topic.SetSelection(support.TOPICS.index("other"))
                     dialog._topic_changed(None)
                     assert dialog.subject.IsShown()
@@ -122,24 +126,130 @@ def main():
                         assert review._omnisonic_theme == theme
                         launch.assert_not_called()
 
-                    with patch.object(ui, "load_delivery", return_value=support.Delivery()):
-                        errors = next_modal(wx.ID_CANCEL, after_open=check_review)
-                        dialog._review(None)
+                    errors = next_modal(wx.ID_CANCEL, after_open=check_review)
+                    click(dialog.review_button)
+                    assert not errors, errors
+                    launch.assert_not_called()
+                    dialog.email.SetValue("deliberately invalid private address")
+                    dialog.attachments[1][0].SetValue(True)
+
+                    def check_public(review, dialog=dialog, theme=theme):
+                        assert isinstance(review, ui.IssueReviewDialog)
+                        assert not review.text.IsEditable()
+                        visible = review.text.GetValue()
+                        assert dialog.subject.GetValue() in visible
+                        assert dialog.message.GetValue() in visible
+                        assert dialog.email.GetValue() not in visible
+                        assert "session.log" not in visible
+                        assert review._omnisonic_theme == theme
+                        launch.assert_not_called()
+
+                    def open_public(review, check_public=check_public):
+                        check_public(review)
+                        click(wx.Window.FindWindowById(wx.ID_OK, review))
+                        assert review.IsModal()
+
+                    with patch.object(
+                        ui, "read_startup_log", side_effect=AssertionError("private log read")
+                    ):
+                        errors = next_modal(wx.ID_CANCEL, after_open=check_public)
+                        click(dialog.github_button)
+                        assert not errors, errors
+                        launch.assert_not_called()
+                        errors = next_modal(wx.ID_CANCEL, after_open=open_public)
+                        click(dialog.github_button)
+                        assert not errors, errors
+                    assert launch.call_count == 1
+                    url = urlsplit(launch.call_args.args[0])
+                    assert url.netloc == "github.com"
+                    query = parse_qs(url.query)
+                    assert query["title"] == [dialog.subject.GetValue()]
+                    assert query[support.ISSUE_REPORT_FIELD][0].endswith(dialog.message.GetValue())
+                    assert "private address" not in query[support.ISSUE_REPORT_FIELD][0]
+                    assert dialog.email.GetValue() == "deliberately invalid private address"
+                    launch.reset_mock()
+
+                    dialog.message.SetValue("ą" * support.MAX_MESSAGE)
+
+                    def check_fallback(review, frame=frame, dialog=dialog):
+                        assert frame._("support_github_too_long") in review.text.GetValue()
+                        assert not review.draft.prefilled
+                        assert review.draft.body.endswith(dialog.message.GetValue())
+                        with (
+                            patch.object(ui, "_copy", return_value=True) as copy,
+                            patch.object(ui, "_message"),
+                        ):
+                            for key, value in (
+                                ("support_github_copy_title", review.draft.title),
+                                ("support_copy", review.draft.body),
+                            ):
+                                button = next(
+                                    child
+                                    for child in review.panel.GetChildren()
+                                    if child.GetName() == frame._(key)
+                                )
+                                click(button)
+                                assert copy.call_args.args[2] == value
+                        with (
+                            patch.object(ui, "_launch_target", side_effect=OSError),
+                            patch.object(ui, "_message") as feedback,
+                        ):
+                            click(wx.Window.FindWindowById(wx.ID_OK, review))
+                            assert feedback.call_args.args[2] == "support_external_failed"
+                            assert review.IsModal()
+
+                    errors = next_modal(wx.ID_CANCEL, after_open=check_fallback)
+                    click(dialog.github_button)
                     assert not errors, errors
                     launch.assert_not_called()
                 finally:
                     dialog.Destroy()
 
-                report = support.prepare_report("bug", "Synthetic", "Report", "", language)
-                print(f"{language}: mail and author support", flush=True)
-                review = ui.ReportReviewDialog(frame, frame._, support.Delivery(), report, 11)
-                errors = next_modal(wx.ID_OK)
-                assert ui._show(review) == wx.ID_OK
-                assert not errors, errors
-                address = urlsplit(launch.call_args.args[0])
-                assert address.scheme == "mailto" and address.path == support.AUTHOR_EMAIL
-                assert parse_qs(address.query)["subject"][0].startswith("[OmniSonic ")
-                launch.reset_mock()
+                for delivery, expected_email in (
+                    (
+                        support.Delivery(
+                            "custom@example.invalid", "https://relay.example.invalid/report"
+                        ),
+                        "custom@example.invalid",
+                    ),
+                    (support.SupportError("support_config_error"), support.AUTHOR_EMAIL),
+                ):
+                    with patch.object(ui, "load_delivery") as load:
+                        if isinstance(delivery, support.Delivery):
+                            load.return_value = delivery
+                        else:
+                            load.side_effect = delivery
+                        configured = ui.ReportDialog(
+                            frame, frame._, language, lambda: "", lambda: "", 11
+                        )
+                    try:
+                        configured.message.SetValue("Synthetic mail choice")
+                        configured.email.SetValue("reply@example.invalid")
+                        assert (configured.relay_button is not None) == isinstance(
+                            delivery, support.Delivery
+                        )
+
+                        def check_private_mail(review, expected_email=expected_email):
+                            assert isinstance(review, ui.ReportReviewDialog)
+                            assert review.delivery == support.Delivery(email=expected_email)
+                            assert "reply@example.invalid" in review.text.GetValue()
+                            assert "relay.example.invalid" not in review.text.GetValue()
+
+                        with (
+                            patch.object(configured, "EndModal") as end,
+                            patch.object(ui, "send_report") as send,
+                        ):
+                            errors = next_modal(wx.ID_OK, after_open=check_private_mail)
+                            click(configured.review_button)
+                            assert not errors, errors
+                            end.assert_called_once_with(wx.ID_OK)
+                            send.assert_not_called()
+                        mail = urlsplit(launch.call_args.args[0])
+                        assert (mail.scheme, mail.path) == ("mailto", expected_email)
+                        assert parse_qs(mail.query)["subject"][0].startswith("[OmniSonic ")
+                        launch.reset_mock()
+                    finally:
+                        configured.Destroy()
 
                 for provider, uri in support.SUPPORT_LINKS.items():
                     errors = next_modal(wx.ID_CANCEL)
@@ -159,7 +269,7 @@ def main():
                 ui.show_supporters(frame, frame._, 11)
                 assert not errors, errors
                 launch.assert_not_called()
-                print(f"{language}/{theme}: contact, report review, mail and donation consent OK")
+                print(f"{language}/{theme}: contact, GitHub, mail and donation consent OK")
             finally:
                 frame.Destroy()
                 application.Yield()

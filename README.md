@@ -860,19 +860,29 @@ same arguments to verify repeated model release/reload on the selected hardware.
 
 Wybierz **Pomoc → Zgłoś błąd lub propozycję**, **Ustawienia → Kontakt** albo
 domyślny skrót `Ctrl+F2`.
-Wpisz temat i opis; adres do odpowiedzi oraz diagnostyka, końcówka logu startu i
-komunikaty sesji są opcjonalne. Podgląd pokazuje dane, zanim je udostępnisz.
-Domyślnie program otwiera szkic e-maila z tematem `[OmniSonic …]`; sam niczego
-nie wysyła. Wybrane logi możesz zapisać z podglądu jako ZIP i dołączyć ręcznie.
+Wpisz temat i opis, a następnie wybierz sposób zgłoszenia:
+
+- **Zgłoś na GitHubie** pokazuje publiczny podgląd bez adresu do odpowiedzi i logów.
+  Potem otwiera formularz repozytorium. Zaloguj się i opublikuj zgłoszenie
+  samodzielnie. Jeśli tekst nie wypełni się po zalogowaniu lub jest za długi,
+  skopiuj tytuł i treść z podglądu, który pozostaje otwarty.
+- **Wyślij e-mailem** nie wymaga konta GitHub. Po podglądzie otwiera szkic
+  z tematem `[OmniSonic …]` w domyślnej poczcie. Opcjonalne logi możesz zapisać
+  jako ZIP i dołączyć ręcznie. OmniSonic nie wysyła wiadomości za Ciebie.
 
 Use **Help → Report a bug or suggestion**, **Settings → Contact**, or the
-default `Ctrl+F2` shortcut. The reply
-address, technical diagnostics, recent startup log and session messages are
-optional. Review the report before sharing. The default opens an OmniSonic
-e-mail draft for you to send; save a report ZIP to attach optional logs manually.
+default `Ctrl+F2` shortcut. Enter a topic and description, then choose:
+
+- **Report on GitHub** previews only public content, without the reply address
+  or logs. It opens the repository's form for you to sign in and submit.
+  If a long report or sign-in leaves fields empty, copy the title and body
+  from the preview, which stays open.
+- **Report by e-mail** works without a GitHub account. It opens an OmniSonic
+  draft in your default mail app after review. Save a ZIP to attach selected
+  logs manually. OmniSonic does not send the e-mail.
 
 Administratorzy / Administrators: optional `config/support.json` in the program
-folder can set an independent OmniSonic relay:
+folder can enable a separate **Send via configured server** button:
 
 ```json
 {
@@ -885,7 +895,7 @@ The relay receives a JSON POST with `app_name`, `app_version`, `language`,
 `issue_type`, `sender_name`, `sender_email`, `subject`, `message`,
 `created_utc`, and optional log ZIP in `attachments` (base64). A successful
 response must acknowledge receipt with `{"ok": true}`. Do not distribute SMTP
-passwords. Without an endpoint only the default mail app is used.
+passwords. The GitHub and e-mail buttons never use this relay.
 
 Wsparcie jest całkowicie dobrowolne / Support is entirely optional:
 [PayPal](https://paypal.me/shadowpates) or [Patreon](https://patreon.com/pates2004).

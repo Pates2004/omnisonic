@@ -1,0 +1,10 @@
+name: OmniSonic Desktop
+description: Report an OmniSonic desktop bug or suggestion / Zgłoś błąd lub propozycję do OmniSonica.
+body:
+  - type: textarea
+    id: desktop-report
+    attributes:
+      label: Report / Zgłoszenie
+      description: This is public. Describe the problem or idea without passwords, private logs or contact details. / To zgłoszenie jest publiczne. Opisz problem lub pomysł bez haseł, prywatnych logów i danych kontaktowych.
+    validations:
+      required: true

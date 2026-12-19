@@ -15,7 +15,9 @@ from .support import (
     MAX_SUBJECT,
     SUPPORT_LINKS,
     TOPICS,
+    Delivery,
     SupportError,
+    issue_draft,
     load_delivery,
     mail_url,
     prepare_report,
@@ -241,6 +243,39 @@ class ReportReviewDialog(_TextReview):
         self.EndModal(wx.ID_OK)
 
 
+class IssueReviewDialog(_TextReview):
+    def __init__(self, parent, translate, draft, font_size):
+        self._ = translate
+        self.draft = draft
+        preview = "\n\n".join(
+            [
+                translate("support_github_public"),
+                translate("support_github_manual"),
+                *([] if draft.prefilled else [translate("support_github_too_long")]),
+                translate("support_github_title").format(title=draft.title),
+                draft.body,
+            ]
+        )
+        super().__init__(parent, translate("support_github_review"), preview, font_size)
+        self.add_button(translate("support_github_open"), self._open, key=wx.ID_OK)
+        self.add_button(
+            translate("support_github_copy_title"),
+            lambda event: self._copy(draft.title, "support_github_title_copied"),
+        )
+        self.add_button(translate("support_copy"), lambda event: self._copy(draft.body))
+        self.add_button(
+            translate("support_back"), lambda event: self.EndModal(wx.ID_CANCEL), key=wx.ID_CANCEL
+        ).SetDefault()
+
+    def _copy(self, text, confirmation="support_copied"):
+        if _copy(self, self._, text):
+            _message(self, self._, confirmation)
+
+    def _open(self, event):
+        # Leave the preview available if sign-in or a browser drops a prefill.
+        _open_external(self, self._, self.draft.url)
+
+
 class ReportDialog(wx.Dialog):
     def __init__(self, owner, translate, language, diagnostics, session_log, font_size):
         super().__init__(
@@ -254,6 +289,12 @@ class ReportDialog(wx.Dialog):
         self.session_log = session_log
         self.font_size = font_size
         self.sending = False
+        invalid_config = False
+        try:
+            self.delivery = load_delivery(APP_DATA_DIR / "support.json")
+        except SupportError:
+            self.delivery = Delivery()
+            invalid_config = True
         panel = wx.Panel(self)
         self.layout = wx.BoxSizer(wx.VERTICAL)
         self.panel = panel
@@ -270,7 +311,7 @@ class ReportDialog(wx.Dialog):
         self.email = wx.TextCtrl(panel)
         self.email.SetMaxLength(180)
         self._field("support_email_optional", self.email)
-        self.logs = [
+        logs = [
             ("diagnostics.txt", "support_attach_diagnostics", self.diagnostics),
             (
                 "desktop-startup.log",
@@ -280,7 +321,7 @@ class ReportDialog(wx.Dialog):
             ("session.log", "support_attach_session", self.session_log),
         ]
         self.attachments = []
-        for name, key, get_content in self.logs:
+        for name, key, get_content in logs:
             checkbox = wx.CheckBox(panel, label=self._(key))
             checkbox.SetName(self._(key))
             self.attachments.append((checkbox, name, get_content))
@@ -289,12 +330,30 @@ class ReportDialog(wx.Dialog):
         privacy = wx.StaticText(panel, label=self._("support_privacy"))
         privacy.Wrap(460)
         self.layout.Add(privacy, 0, wx.ALL | wx.EXPAND, 8)
+        if invalid_config:
+            warning = wx.StaticText(panel, label=self._("support_config_using_default"))
+            warning.Wrap(460)
+            self.layout.Add(warning, 0, wx.ALL | wx.EXPAND, 8)
         self.status = wx.StaticText(panel)
         self.layout.Add(self.status, 0, wx.LEFT | wx.RIGHT, 8)
         actions = wx.BoxSizer(wx.HORIZONTAL)
-        self.review_button = _button(panel, self._("support_review"), self._review, key=wx.ID_OK)
+        self.github_button = _button(panel, self._("support_github"), self._review_github)
+        self.review_button = _button(
+            panel, self._("support_mail_choice"), self._review, key=wx.ID_OK
+        )
+        self.relay_button = (
+            _button(
+                panel, self._("support_relay_choice"), lambda event: self._review(event, relay=True)
+            )
+            if self.delivery.endpoint
+            else None
+        )
         self.cancel_button = _button(panel, self._("btn_cancel"), self._close, key=wx.ID_CANCEL)
-        actions.Add(self.review_button, 0, wx.RIGHT, 5)
+        self.delivery_buttons = [self.github_button, self.review_button]
+        if self.relay_button is not None:
+            self.delivery_buttons.append(self.relay_button)
+        for button in self.delivery_buttons:
+            actions.Add(button, 0, wx.RIGHT, 5)
         actions.Add(self.cancel_button)
         self.layout.Add(actions, 0, wx.ALL | wx.ALIGN_RIGHT, 8)
         panel.SetSizer(self.layout)
@@ -332,7 +391,7 @@ class ReportDialog(wx.Dialog):
             return
         self.EndModal(wx.ID_CANCEL)
 
-    def _review(self, event):
+    def _prepare(self, *, public=False):
         if self.sending:
             return
         index = self.topic.GetSelection()
@@ -342,15 +401,25 @@ class ReportDialog(wx.Dialog):
             return
         topic = TOPICS[index]
         subject = self.subject.GetValue() if topic == "other" else self._(f"support_topic_{topic}")
-        values = (topic, subject, self.message.GetValue(), self.email.GetValue(), self.language)
+        email = "" if public else self.email.GetValue()
+        values = (topic, subject, self.message.GetValue(), email, self.language)
         try:
-            prepare_report(*values)
+            return prepare_report(*values)
         except SupportError as exc:
             _problem(self, self._, exc)
             {
                 "support_subject_required": self.subject,
                 "support_email_invalid": self.email,
             }.get(exc.key, self.message).SetFocus()
+
+    def _review_github(self, event):
+        report = self._prepare(public=True)
+        if report is not None:
+            _show(IssueReviewDialog(self, self._, issue_draft(report), self.font_size))
+
+    def _review(self, event, *, relay=False):
+        report = self._prepare()
+        if report is None:
             return
         files = []
         try:
@@ -361,14 +430,22 @@ class ReportDialog(wx.Dialog):
                     if not contents.strip():
                         raise SupportError("support_log_unavailable")
                     files.append((name, contents))
-            report = prepare_report(*values, attachments=files)
-            delivery = load_delivery(APP_DATA_DIR / "support.json")
+            if files:
+                report = prepare_report(
+                    report.topic,
+                    report.subject,
+                    report.message,
+                    report.email,
+                    report.language,
+                    attachments=files,
+                )
         except SupportError as exc:
             _problem(self, self._, exc)
             return
         except (OSError, RuntimeError):
             _message(self, self._, "support_log_unavailable", error=True)
             return
+        delivery = self.delivery if relay else Delivery(email=self.delivery.email)
         if _show(ReportReviewDialog(self, self._, delivery, report, self.font_size)) != wx.ID_OK:
             return
         if delivery.endpoint:
@@ -379,7 +456,8 @@ class ReportDialog(wx.Dialog):
     def _send(self, delivery, report):
         self.sending = True
         self.status.SetLabel(self._("support_sending"))
-        self.review_button.Disable()
+        for button in self.delivery_buttons:
+            button.Disable()
         self.cancel_button.Disable()
 
         def send():
@@ -402,7 +480,8 @@ class ReportDialog(wx.Dialog):
             return
         self.sending = False
         self.status.SetLabel("")
-        self.review_button.Enable()
+        for button in self.delivery_buttons:
+            button.Enable()
         self.cancel_button.Enable()
         if error is not None:
             _problem(self, self._, error)

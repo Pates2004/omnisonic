@@ -39,6 +39,10 @@ MAX_MESSAGE = 4000
 MAX_SUBJECT = 160
 MAX_LOG_BYTES = 48 * 1024
 MAX_MAIL_URI = 1900
+MAX_ISSUE_URL = 1900
+ISSUE_URL = "https://github.com/Pates2004/omnisonic/issues/new"
+ISSUE_TEMPLATE = "omnisonic-desktop.yml"
+ISSUE_REPORT_FIELD = "desktop-report"
 STARTUP_LOG = Path("Workspace", "launcher-logs", "desktop-startup.log")
 _EMAIL = re.compile(r"[A-Za-z0-9._+%-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\Z")
 
@@ -233,6 +237,36 @@ def mail_url(delivery, report, attachment_note, draft_note):
     if len(draft) > MAX_MAIL_URI:
         draft = make_url(draft_note, f"[OmniSonic {__version__}]")
     return draft, False
+
+
+@dataclass(frozen=True)
+class IssueDraft:
+    title: str
+    body: str
+    url: str
+    prefilled: bool
+
+
+def issue_draft(report):
+    """Build a browser draft from public fields only, never from Report.text()."""
+    body = (
+        f"OmniSonic: {__version__}\n"
+        f"Type: {report.topic}\n"
+        f"Language: {report.language}\n\n"
+        f"{report.message}"
+    )
+
+    def make_url(**fields):
+        query = urlencode({"template": ISSUE_TEMPLATE, **fields}, quote_via=quote)
+        return f"{ISSUE_URL}?{query}"
+
+    url = make_url(title=report.subject, **{ISSUE_REPORT_FIELD: body})
+    if len(url) <= MAX_ISSUE_URL:
+        return IssueDraft(report.subject, body, url, prefilled=True)
+    url = make_url(title=report.subject)
+    if len(url) > MAX_ISSUE_URL:
+        url = make_url()
+    return IssueDraft(report.subject, body, url, prefilled=False)
 
 
 class _NoRedirect(HTTPRedirectHandler):

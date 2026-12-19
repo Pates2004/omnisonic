@@ -4,6 +4,7 @@ import base64
 import io
 import json
 import unittest
+from pathlib import Path
 from unittest.mock import Mock
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
@@ -56,6 +57,53 @@ class SupportTests(unittest.TestCase):
         self.assertLessEqual(len(uri), support.MAX_MAIL_URI)
         self.assertIn("Paste the report", parse_qs(urlsplit(uri).query)["body"][0])
         self.assertIn(report.message, report.text())
+
+    def test_issue_draft_contains_only_public_fields(self):
+        report = self.report(
+            attachments=[
+                ("diagnostics.txt", "private diagnostics"),
+                ("desktop-startup.log", "private startup"),
+                ("session.log", "private session"),
+            ],
+        )
+        draft = support.issue_draft(report)
+        url = urlsplit(draft.url)
+        self.assertEqual((url.scheme, url.netloc), ("https", "github.com"))
+        self.assertEqual(url.path, "/Pates2004/omnisonic/issues/new")
+        self.assertFalse(url.fragment)
+        self.assertTrue(draft.prefilled)
+        self.assertEqual(draft.title, report.subject)
+        self.assertIn(f"OmniSonic: {__version__}", draft.body)
+        self.assertIn("Type: bug\nLanguage: pl\n", draft.body)
+        self.assertTrue(draft.body.endswith(report.message))
+        self.assertEqual(
+            parse_qs(url.query),
+            {
+                "template": [support.ISSUE_TEMPLATE],
+                "title": [draft.title],
+                support.ISSUE_REPORT_FIELD: [draft.body],
+            },
+        )
+        private_values = [value for attachment in report.attachments for value in attachment]
+        for value in (report.email, report.created_utc, *private_values):
+            self.assertNotIn(value, draft.body)
+        template = Path(__file__).resolve().parents[1] / ".github" / "ISSUE_TEMPLATE"
+        source = (template / support.ISSUE_TEMPLATE).read_text(encoding="utf-8")
+        self.assertIn(f"    id: {support.ISSUE_REPORT_FIELD}\n", source)
+
+    def test_oversize_urls_keep_original_text_available_for_manual_copy(self):
+        for title, title_fits in [("Issue", True), ("💡" * support.MAX_SUBJECT, False)]:
+            with self.subTest(title_fits=title_fits):
+                report = self.report(subject=title, message="ą" * support.MAX_MESSAGE)
+                draft = support.issue_draft(report)
+                self.assertFalse(draft.prefilled)
+                self.assertLessEqual(len(draft.url), support.MAX_ISSUE_URL)
+                self.assertEqual(draft.title, report.subject)
+                self.assertTrue(draft.body.endswith(report.message))
+                expected = {"template": [support.ISSUE_TEMPLATE]}
+                if title_fits:
+                    expected["title"] = [title]
+                self.assertEqual(parse_qs(urlsplit(draft.url).query), expected)
 
     def test_optional_email_validation_and_message_validation(self):
         self.assertEqual(self.report(email="").email, "")
